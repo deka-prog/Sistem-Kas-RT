@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'Beranda') · Kas RT</title>
+    <style>
+        :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#17211b;background:#f2f6f5;font-synthesis:none}
+        *{box-sizing:border-box}body{margin:0}a{color:inherit;text-decoration:none}[hidden]{display:none!important}
+        .shell{min-height:100vh;display:grid;grid-template-columns:245px 1fr}.sidebar{background:#153b40;color:#e5f1e9;padding:24px 16px;display:flex;flex-direction:column}
+        .brand{font-size:20px;font-weight:800;letter-spacing:-.4px;padding:4px 12px 30px}.brand span{color:#77d4bd}
+        .nav-label{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#91ac9c;padding:0 12px;margin:12px 0 8px}
+        .nav-link{padding:11px 12px;border-radius:9px;color:#d0dfd5;font-size:14px;margin:2px 0;display:block}.nav-link:hover,.nav-link.active{background:#1976e8;color:white}
+        .nav-group{margin:4px 0}.nav-group summary{list-style:none;cursor:pointer;padding:11px 12px;border-radius:9px;background:#ffffff12;color:#eff8f5;font-size:14px;display:flex;justify-content:space-between;align-items:center}.nav-group summary::-webkit-details-marker{display:none}.nav-group summary::after{content:"⌄";color:#aac9c2;font-size:16px}.nav-group[open] summary::after{content:"⌃"}.nav-submenu{padding:4px 0 2px 10px}.nav-submenu .nav-link{font-size:13px;padding:9px 12px;color:#c5d9d4}.nav-submenu .nav-link.active{background:#1976e8;color:white}
+        .user-avatar{width:37px;height:37px;flex:none;border-radius:50%;object-fit:cover;background:#d9ebe7;color:#164b4b;display:grid;place-items:center;font-size:15px;font-weight:800}.user-avatar-placeholder{display:grid;place-items:center}
+        main{min-width:0;padding:0 clamp(18px,3vw,40px) 50px}.app-topbar{min-height:66px;display:flex;justify-content:flex-end;align-items:center;border-bottom:1px solid #e3eae7;margin:0 calc(clamp(18px,3vw,40px) * -1) 28px;padding:0 clamp(18px,3vw,40px);background:#fff}
+        .account-menu{position:relative}.account-menu-trigger{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;color:#313d39;font-size:14px;font-weight:600}.account-menu-trigger::-webkit-details-marker{display:none}.account-menu-trigger::after{content:"";width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid #59645f}.account-menu-trigger .user-avatar{width:38px;height:38px}.account-menu-popover{position:absolute;z-index:20;right:0;top:calc(100% + 10px);width:205px;padding:6px;border:1px solid #e2e8e5;border-radius:12px;background:#fff;box-shadow:0 12px 30px #102e1d20}.account-menu-item{width:100%;min-height:39px;display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:#4e5b55;font:inherit;font-size:13px;text-align:left;cursor:pointer}.account-menu-item:hover{background:#f1f5f3;color:#173b36}.account-menu-item svg{width:16px;height:16px;flex:none;color:#73817a}.account-menu-divider{height:1px;margin:5px 2px;background:#e9eeeb}.account-menu-popover form{margin:0}.account-menu-trigger:focus-visible,.account-menu-item:focus-visible{outline:2px solid #91c9b9;outline-offset:2px}
+        .topline{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:26px}
+        h1{font-size:27px;line-height:1.2;letter-spacing:-.7px;margin:0 0 7px}.muted{color:#748178;font-size:14px;margin:0}
+        .grid{display:grid;gap:16px}.cards{grid-template-columns:repeat(4,minmax(0,1fr));margin:24px 0}.card,.panel{background:#fff;border:1px solid #e6ece7;border-radius:13px;padding:20px;box-shadow:0 2px 8px #183e2910}
+        .card-label{font-size:13px;color:#66746b}.card-value{font-size:25px;font-weight:750;margin-top:12px;letter-spacing:-.6px}.positive{color:#15834c}.negative{color:#c2413a}
+        .panel{padding:0;overflow:hidden}.panel-head{padding:18px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #edf0ed}.panel-head h2{font-size:16px;margin:0}
+        .table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}th,td{text-align:left;padding:13px 18px;border-bottom:1px solid #edf0ed}th{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:#77827a;background:#fafbfa}tbody tr:last-child td{border-bottom:0}
+        .badge{display:inline-block;border-radius:99px;padding:5px 9px;font-size:11px;font-weight:700}.badge-income,.badge-active{background:#e5f6eb;color:#147341}.badge-expense{background:#fff0ee;color:#b43e36}.badge-inactive{background:#eef1ef;color:#66746b}
+        .button{border:0;border-radius:8px;padding:10px 14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#1f7747;color:white;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}.button:hover{background:#185f39}.button-secondary{background:#edf3ee;color:#254734}.button-danger{background:#fff0ee;color:#b43e36}.button-small{padding:7px 10px;font-size:12px}
+        .actions{display:flex;align-items:center;gap:8px}.inline{display:inline}.toolbar{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+        .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.field{display:flex;flex-direction:column;gap:6px}.field-wide{grid-column:1/-1}label{font-size:13px;font-weight:650;color:#35453a}
+        input,select,textarea{width:100%;border:1px solid #d8e1da;border-radius:8px;padding:10px 11px;background:white;color:#1b2920;font-family:inherit;font-size:14px}textarea{min-height:84px;resize:vertical}
+        input:focus,select:focus,textarea:focus{outline:2px solid #bbebc9;border-color:#33945b}.form-actions{display:flex;gap:9px;margin-top:20px}
+        .alert{padding:12px 15px;border-radius:8px;margin-bottom:18px;font-size:14px}.alert-success{background:#e5f6eb;color:#155f37}.alert-error{background:#fff0ee;color:#a52e28}
+        .errors{margin:5px 0 0;padding-left:18px}.pagination{display:flex;justify-content:space-between;align-items:center;padding:15px 20px;font-size:13px;color:#647168}
+        .empty{padding:35px;text-align:center;color:#738078}.filter-panel{padding:16px;margin-bottom:18px}.filter-panel form{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.filter-panel .field{min-width:155px}
+        .master-eyebrow{font-size:11px;font-weight:750;letter-spacing:1px;text-transform:uppercase;color:#16857c;margin-bottom:7px}.master-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 18px;border-bottom:1px solid #eaf0ee}.master-search{display:flex;align-items:center;gap:8px;flex:1;max-width:440px}.master-search input{min-width:0;background:#f8fbfa}.master-count{font-size:13px;color:#75847d}.master-table th{background:#f5f8f7;color:#687a73}.master-table td{vertical-align:middle}        .master-person{display:flex;align-items:center;gap:10px;min-width:175px}.master-person-copy{display:grid;gap:3px;white-space:normal}.master-person-copy strong{font-size:13px;color:#243c34}.master-person-copy span{font-size:12px;color:#819088}.master-person-avatar{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:11px;background:#e4f2ee;color:#176b61;font-weight:800;object-fit:cover}.master-search button{flex:none}
+        .approval-table-wrap{padding:0}.approval-initial{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:#e5f3f0;color:#176b61;font-size:14px;font-weight:800}.approval-table td{white-space:normal;min-width:110px}.approval-table td:first-child{min-width:210px}.approval-table td:last-child{min-width:150px}.approval-empty{padding:58px 24px;text-align:center}.approval-empty h2{margin:0 0 7px;font-size:17px}
+        .profile-panel{max-width:590px}.profile-layout{display:grid;grid-template-columns:1fr;gap:15px;padding:20px 24px}.profile-photo-side{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:10px;padding:0;background:transparent}.profile-photo-preview{width:190px;height:190px;border-radius:4px;object-fit:cover;background:#e0eeeb;color:#176b61}.profile-photo-placeholder{display:grid;place-items:center;font-size:44px;font-weight:800}.profile-photo-side strong{font-size:14px}.profile-photo-side .muted{font-size:12px;line-height:1.5;margin:0}.profile-photo-input{font-size:12px;padding:8px;background:#f3f5f5;max-width:100%}.profile-form .field{margin-bottom:14px}.profile-form input:not([type=file]){background:#f1f4f4;border-color:#e0e6e5}.profile-form-actions{padding:12px 24px;border-top:1px solid #eaf0ee}.profile-form-actions .button{background:#737e83}.profile-form-actions .button:hover{background:#59666b}.profile-section-title{font-size:17px;margin:0 0 17px}
+        .registration-topline{align-items:center}.registration-eyebrow,.approval-dialog-eyebrow{font-size:11px;font-weight:750;letter-spacing:1.1px;text-transform:uppercase;color:#23834f;margin-bottom:8px}
+        .registration-count{display:flex;align-items:center;gap:12px;padding:10px 16px 10px 10px;border:1px solid #dfece2;border-radius:13px;background:#fff;color:#5e7163;font-size:12px;line-height:1.35}
+        .registration-count-number{width:42px;height:42px;display:grid;place-items:center;border-radius:11px;background:#e8f6ec;color:#197443;font-size:20px;font-weight:800}
+        .registration-panel{padding:0}.registration-list{display:grid}.registration-card{padding:22px 24px;border-bottom:1px solid #edf1ed}.registration-card:last-child{border-bottom:0}
+        .registration-card-header{display:flex;align-items:center;justify-content:space-between;gap:18px}.registration-applicant{display:flex;align-items:center;gap:14px;min-width:0}
+        .registration-avatar{width:48px;height:48px;flex:none;display:grid;place-items:center;border-radius:15px;background:linear-gradient(145deg,#e8f6ec,#d4eddb);color:#1a7142;font-size:19px;font-weight:800}
+        .registration-name{margin:0 0 4px;font-size:16px;letter-spacing:-.2px}.registration-email{margin:0;color:#77847b;font-size:13px;overflow-wrap:anywhere}
+        .registration-approve{min-height:40px;padding:9px 14px;box-shadow:0 3px 8px #1f774729;white-space:nowrap;transition:transform .16s ease,box-shadow .16s ease}
+        .registration-approve:hover{transform:translateY(-1px);box-shadow:0 5px 12px #1f774735}.registration-approve svg{width:17px;height:17px}
+        .registration-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:17px 0 0 62px}
+        .registration-detail{min-width:0;padding:10px 12px;border:1px solid #edf1ed;border-radius:10px;background:#fafcfb}
+        .registration-detail span{display:block;margin-bottom:5px;color:#859087;font-size:10px;font-weight:700;letter-spacing:.65px;text-transform:uppercase}
+        .registration-detail strong{display:block;color:#34433a;font-size:12px;font-weight:600;line-height:1.45;overflow-wrap:anywhere;white-space:normal}
+        .registration-empty{padding:58px 24px;text-align:center}.registration-empty-icon{width:58px;height:58px;display:grid;place-items:center;margin:0 auto 17px;border-radius:18px;background:#eaf6ed;color:#28804f}
+        .registration-empty-icon svg{width:30px;height:30px}.registration-empty h2{margin:0 0 7px;font-size:17px}.registration-empty .muted{font-size:13px}
+        .approval-dialog{width:min(460px,calc(100vw - 32px));max-width:none;padding:0;border:1px solid #e8eee9;border-radius:20px;background:#fff;color:#17211b;box-shadow:0 24px 80px #102e1d40}
+        .approval-dialog[open]{animation:approval-dialog-in .18s ease-out}.approval-dialog::backdrop{background:#10231980;backdrop-filter:blur(3px)}
+        .approval-dialog-content{padding:29px}.approval-dialog-icon{width:52px;height:52px;display:grid;place-items:center;margin-bottom:19px;border-radius:16px;background:linear-gradient(145deg,#e8f6ec,#d8f0df);color:#1b7846}
+        .approval-dialog-icon svg{width:29px;height:29px}.approval-dialog-eyebrow{margin-bottom:7px}.approval-dialog h2{margin:0;font-size:23px;letter-spacing:-.55px}
+        .approval-dialog-copy{margin:9px 0 18px;color:#728076;font-size:14px;line-height:1.6}
+        .approval-dialog-person{display:flex;align-items:center;gap:11px;padding:12px;border:1px solid #e8eee9;border-radius:12px;background:#f8fbf8}
+        .approval-person-avatar{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:11px;background:#e8f1ea;color:#427153}
+        .approval-person-avatar svg{width:21px;height:21px}.approval-person-copy{display:grid;gap:3px;min-width:0}
+        .approval-person-copy strong{font-size:13px;overflow-wrap:anywhere}.approval-person-copy span{color:#77847b;font-size:12px;overflow-wrap:anywhere}
+        .approval-dialog-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:22px}.approval-dialog-actions .button{min-height:40px}
+        .approval-dialog-actions .button:focus-visible,.registration-approve:focus-visible{outline:3px solid #9de0b0;outline-offset:3px}
+        .confirmation-danger-icon,.confirmation-danger-avatar{background:#fff0ee;color:#b43e36}.confirmation-danger-eyebrow{color:#b43e36}
+        .approval-dialog-actions .button-danger:hover{background:#fee4df;box-shadow:0 4px 10px #b43e3625}
+        @keyframes approval-dialog-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+        .login-page{min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(145deg,#e8f4eb,#f5f7f5)}.login-card{width:min(420px,100%);background:#fff;border:1px solid #e1e9e3;border-radius:16px;padding:32px;box-shadow:0 12px 40px #183e2917}.login-card .brand{padding:0 0 22px;color:#123d2b}
+        @media(max-width:900px){.shell{grid-template-columns:1fr}.sidebar{padding:14px;display:block}.brand{padding:6px 8px 12px}.nav-label{display:none}.nav-link{display:inline-block;margin:2px}.nav-group{display:inline-block;vertical-align:top}.nav-group summary{display:flex;gap:10px}.nav-submenu{position:absolute;z-index:5;min-width:190px;padding:6px;background:#153b40;border-radius:10px;box-shadow:0 12px 24px #102e1d40}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+        @media(max-width:700px){.registration-card{padding:19px 16px}.registration-card-header{align-items:flex-start;flex-direction:column}.registration-details{margin-left:0}.registration-approve{width:100%}}
+        @media(max-width:560px){main{padding:0 14px 36px}.app-topbar{margin-left:-14px;margin-right:-14px;margin-bottom:22px;padding:0 14px;gap:10px}.account-menu-trigger{gap:6px}.account-menu-trigger .user-avatar{width:34px;height:34px}.account-menu-popover{width:min(205px,calc(100vw - 28px))}.cards{gap:10px}.card{padding:15px}.card-value{font-size:20px}.form-grid{grid-template-columns:1fr}.field-wide{grid-column:auto}.topline{align-items:center}.registration-topline{align-items:flex-start}.registration-count{gap:8px;padding:7px 10px 7px 7px}.registration-count-number{width:34px;height:34px;font-size:17px}.registration-details{grid-template-columns:repeat(2,minmax(0,1fr))}.approval-dialog-content{padding:24px}.approval-dialog-actions{flex-direction:column-reverse}.approval-dialog-actions .button{width:100%}h1{font-size:23px}.profile-layout{grid-template-columns:1fr;padding:18px}.profile-photo-preview{width:190px;height:190px}.master-search{max-width:none}.master-toolbar{align-items:stretch}}
+    </style>
+</head>
+<body>
+<div class="shell">
+    <aside class="sidebar">
+        <a class="brand" href="{{ route('dashboard') }}">Kas<span>RT</span></a>
+        <div class="nav-label">Menu utama</div>
+        <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">Dashboard</a>
+        @if (auth()->user()->isAdmin())
+            <details class="nav-group" {{ request()->routeIs('warga.*', 'persetujuan.*') ? 'open' : '' }}>
+                <summary>Data Warga</summary>
+                <div class="nav-submenu">
+                    <a class="nav-link {{ request()->routeIs('warga.*') ? 'active' : '' }}" href="{{ route('warga.index') }}">Warga</a>
+                    <a class="nav-link {{ request()->routeIs('persetujuan.*') ? 'active' : '' }}" href="{{ route('persetujuan.index') }}">Persetujuan akun</a>
+                </div>
+            </details>
+            <a class="nav-link {{ request()->routeIs('transaksi.*') ? 'active' : '' }}" href="{{ route('transaksi.index') }}">Transaksi & laporan</a>
+        @else
+            @if (auth()->user()->resident_id)
+                <a class="nav-link {{ request()->routeIs('pembayaran.*') ? 'active' : '' }}" href="{{ route('pembayaran.index') }}">Transaksi</a>
+            @endif
+        @endif
+    </aside>
+    <main>
+        <header class="app-topbar">
+            <details class="account-menu">
+                <summary class="account-menu-trigger">
+                    @if (auth()->user()->profile_photo_path)
+                        <img class="user-avatar" data-profile-photo src="{{ asset('storage/'.ltrim(auth()->user()->profile_photo_path, '/')) }}" alt="">
+                        <span class="user-avatar user-avatar-placeholder" data-profile-fallback aria-hidden="true" hidden>{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
+                    @else
+                        <span class="user-avatar user-avatar-placeholder" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
+                    @endif
+                    <span>{{ auth()->user()->isAdmin() ? 'Admin' : auth()->user()->name }}</span>
+                </summary>
+                <div class="account-menu-popover">
+                    <a class="account-menu-item" href="{{ route('akun.edit') }}">
+                        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 10a3.3 3.3 0 1 0 0-6.6A3.3 3.3 0 0 0 10 10Zm0 1.7c-3.5 0-6.3 1.8-6.3 4v.9h12.6v-.9c0-2.2-2.8-4-6.3-4Z"/></svg>
+                        Profil Saya
+                    </a>
+                    <a class="account-menu-item" href="{{ route('akun.edit') }}#password">
+                        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.5 8V6.4a4.5 4.5 0 0 1 9 0V8h.8c.7 0 1.2.5 1.2 1.2v6.2c0 .7-.5 1.2-1.2 1.2h-10c-.7 0-1.2-.5-1.2-1.2V9.2C4.1 8.5 4.6 8 5.3 8h.2Zm1.8 0h5.4V6.4a2.7 2.7 0 0 0-5.4 0V8Z"/></svg>
+                        Ganti Password
+                    </a>
+                    <div class="account-menu-divider" role="separator"></div>
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button class="account-menu-item" type="submit">
+                            <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M8.2 3.2h-4A1.2 1.2 0 0 0 3 4.4v11.2a1.2 1.2 0 0 0 1.2 1.2h4v-1.9h-3.3V5.1h3.3V3.2Zm4.5 2.1-1.3 1.3 2.4 2.5H7.4v1.8h6.4l-2.4 2.5 1.3 1.3 4.7-4.7-4.7-4.7Z"/></svg>
+                            Keluar
+                        </button>
+                    </form>
+                </div>
+            </details>
+        </header>
+        @if (session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
+        @if ($errors->any())<div class="alert alert-error"><strong>Periksa kembali data yang dimasukkan.</strong><ul class="errors">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+        @if ($unpaidPaymentCount > 0)
+            <div class="alert alert-error" role="alert" aria-live="assertive">
+                Ada {{ $unpaidPaymentCount }} transaksi yang belum lunas. Peringatan muncul segera setelah tagihan dibuat dan tetap tampil sampai pembayaran lunas.
+                <a href="{{ route('pembayaran.index') }}" style="font-weight:700;text-decoration:underline">Bayar transaksi</a>.
+            </div>
+        @endif
+        @yield('content')
+    </main>
+</div>
+<script>
+    document.querySelectorAll('dialog[data-confirmation-dialog]').forEach((dialog) => {
+        if (typeof dialog.showModal !== 'function') {
+            return;
+        }
+
+        let activeForm = null;
+        let activeSubmitter = null;
+
+        document.querySelectorAll('[data-confirmation-form]').forEach((form) => {
+            if (form.dataset.confirmationForm !== dialog.dataset.confirmationDialog) {
+                return;
+            }
+
+            form.addEventListener('submit', (event) => {
+                if (form.dataset.confirmationConfirmed === 'true') {
+                    delete form.dataset.confirmationConfirmed;
+
+                    return;
+                }
+
+                event.preventDefault();
+                activeForm = form;
+                activeSubmitter = event.submitter || form.querySelector('[type="submit"]');
+
+                const name = dialog.querySelector('[data-confirmation-name]');
+                const detail = dialog.querySelector('[data-confirmation-detail]');
+
+                if (name) {
+                    name.textContent = form.dataset.confirmationName || '';
+                }
+
+                if (detail) {
+                    detail.textContent = form.dataset.confirmationDetail || '';
+                }
+
+                dialog.showModal();
+            });
+        });
+
+        dialog.querySelector('[data-confirmation-cancel]').addEventListener('click', () => dialog.close());
+        dialog.querySelector('[data-confirmation-submit]').addEventListener('click', () => {
+            if (!activeForm) {
+                return;
+            }
+
+            const form = activeForm;
+            activeForm = null;
+            form.dataset.confirmationConfirmed = 'true';
+            form.requestSubmit();
+        });
+        dialog.addEventListener('close', () => {
+            activeForm = null;
+            activeSubmitter?.focus();
+            activeSubmitter = null;
+        });
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog) {
+                dialog.close();
+            }
+        });
+    });
+</script>
+<script>
+    document.querySelectorAll('img[data-profile-photo]').forEach((photo) => {
+        const showFallback = () => {
+            photo.hidden = true;
+            const fallback = photo.parentElement.querySelector('[data-profile-fallback]');
+            if (fallback) {
+                fallback.hidden = false;
+            }
+        };
+
+        photo.addEventListener('error', showFallback);
+        if (photo.complete && photo.naturalWidth === 0) {
+            showFallback();
+        }
+    });
+</script>
+</body>
+</html>
