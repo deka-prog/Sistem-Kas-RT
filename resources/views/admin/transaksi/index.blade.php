@@ -23,41 +23,72 @@
     <section class="panel">
         @if ($transactions->isEmpty())<div class="empty">Tidak ada transaksi untuk filter tersebut.</div>
         @else
-            <div class="table-wrap"><table id="transactions-table"><thead><tr><th>No</th><th>Tanggal</th><th>Jenis Transaksi</th><th>Keterangan</th><th>Warga</th><th style="text-align:right">Nominal</th></tr></thead>
-                <tbody>@foreach ($transactions as $transaction)
-                    <tr>
-                        <td>{{ $transactions->firstItem() + $loop->index }}</td>
-                        <td>{{ $transaction->transaction_date->format('d/m/Y') }}</td>
-                        <td><span class="badge badge-{{ $transaction->type }}">{{ $transaction->type === 'income' ? 'Pemasukan' : 'Pengeluaran' }}</span></td>
-                        <td style="font-weight:600">
-                            {{ $transaction->category }}
-                            <div class="muted" style="font-size:12px;margin-top:3px">
-                                {{ $transaction->description }}
-                                @if ($transaction->billPayment)<div class="muted" style="font-size:11px;margin-top:3px">Pembayaran warga terkonfirmasi</div>@endif
-                            </div>
-                        </td>
-                        <td>{{ $transaction->resident?->name ?? 'Semua warga' }}</td>
-                        <td class="{{ $transaction->type === 'income' ? 'positive' : 'negative' }}" style="text-align:right;font-weight:650">Rp {{ number_format($transaction->amount, 0, ',', '.') }}</td>
-                    </tr>
-                @endforeach</tbody>
-            </table></div>
-            <div class="pagination"><span>{{ $transactions->total() }} transaksi</span>{{ $transactions->links() }}</div>
+            <div id="transaction-list-slider" aria-live="polite">
+                @foreach ($transactions->chunk(8) as $slideIndex => $slide)
+                    <div class="transaction-list-slide" data-slide="{{ $slideIndex }}" @if ($slideIndex > 0) hidden @endif>
+                        <div class="table-wrap"><table><thead><tr><th>No</th><th>Tanggal</th><th>Jenis Transaksi</th><th>Keterangan</th><th>Warga</th><th>Bukti</th><th style="text-align:right">Nominal</th></tr></thead>
+                            <tbody>@foreach ($slide as $transaction)
+                                <tr>
+                                    <td>{{ $slideIndex * 8 + $loop->iteration }}</td>
+                                    <td>{{ $transaction->transaction_date->format('d/m/Y') }}</td>
+                                    <td><span class="badge badge-{{ $transaction->type }}">{{ $transaction->type === 'income' ? 'Pemasukan' : 'Pengeluaran' }}</span></td>
+                                    <td style="font-weight:600">
+                                        {{ $transaction->category }}
+                                        <div class="muted" style="font-size:12px;margin-top:3px">
+                                            {{ $transaction->description }}
+                                            @if ($transaction->billPayment)<div class="muted" style="font-size:11px;margin-top:3px">Pembayaran warga terkonfirmasi</div>@endif
+                                        </div>
+                                    </td>
+                                    <td>{{ $transaction->resident?->name ?? 'Semua warga' }}</td>
+                                    <td>@if ($transaction->receipt_path)@php($receiptExtension = strtolower(pathinfo($transaction->receipt_path, PATHINFO_EXTENSION)))<button class="receipt-preview-trigger" type="button" data-receipt-preview data-receipt-url="{{ asset('storage/'.ltrim($transaction->receipt_path, '/')) }}" data-receipt-kind="{{ in_array($receiptExtension, ['jpg', 'jpeg', 'png'], true) ? 'image' : 'pdf' }}">Lihat bukti</button>@else - @endif</td>
+                                    <td class="{{ $transaction->type === 'income' ? 'positive' : 'negative' }}" style="text-align:right;font-weight:650">Rp {{ number_format($transaction->amount, 0, ',', '.') }}</td>
+                                </tr>
+                            @endforeach</tbody>
+                        </table></div>
+                    </div>
+                @endforeach
+            </div>
+            @if ($transactions->count() > 8)
+                <div class="transaction-list-controls" aria-label="Navigasi daftar transaksi">
+                    <button class="transaction-list-button" type="button" data-slider-prev aria-label="Halaman sebelumnya">← Sebelumnya</button>
+                    <button class="transaction-list-button" type="button" data-slider-next aria-label="Halaman berikutnya">Berikutnya →</button>
+                </div>
+            @endif
         @endif
     </section>
+    @include('layouts._receipt-preview')
 
 @push('styles')
-    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.8/css/jquery.dataTables.min.css">
     <style>
-        #transactions-table_wrapper{padding:12px 16px}
-        #transactions-table_wrapper .dataTables_filter input{width:auto;padding:5px 8px;border-radius:4px}
-        #transactions-table_wrapper table.dataTable thead th{text-transform:none;letter-spacing:0;font-size:13px;color:#212529}
+        .transaction-list-slide[hidden]{display:none}
+        .transaction-list-controls{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 20px;border-top:1px solid #edf1f5}
+        .transaction-list-button{min-width:38px;min-height:38px;padding:8px 12px;border:1px solid #dce5ec;border-radius:10px;background:#fff;color:#344a5d;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+        .transaction-list-button:hover{background:#edf3f7}
+        .transaction-list-button:disabled{opacity:.45;cursor:not-allowed}
     </style>
 @endpush
 @push('scripts')
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
     <script>
-        $('#transactions-table').DataTable({paging:false,info:false,order:[],columnDefs:[{orderable:false,targets:0}]});
+        (() => {
+            const slider = document.getElementById('transaction-list-slider');
+            if (!slider) return;
+
+            const slides = [...slider.querySelectorAll('[data-slide]')];
+            const previous = document.querySelector('[data-slider-prev]');
+            const next = document.querySelector('[data-slider-next]');
+            let current = 0;
+
+            const showSlide = (index) => {
+                current = Math.max(0, Math.min(index, slides.length - 1));
+                slides.forEach((slide, slideIndex) => slide.hidden = slideIndex !== current);
+                if (previous) previous.disabled = current === 0;
+                if (next) next.disabled = current === slides.length - 1;
+            };
+
+            previous?.addEventListener('click', () => showSlide(current - 1));
+            next?.addEventListener('click', () => showSlide(current + 1));
+            showSlide(0);
+        })();
     </script>
 @endpush
 @endsection

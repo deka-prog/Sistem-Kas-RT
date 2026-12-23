@@ -20,6 +20,9 @@ class DashboardController extends Controller
         $monthIncome = CashTransaction::query()->where('type', 'income')->whereBetween('transaction_date', [$start, $end])->sum('amount');
         $monthExpense = CashTransaction::query()->where('type', 'expense')->whereBetween('transaction_date', [$start, $end])->sum('amount');
 
+        $recentTransactions = CashTransaction::query()->whereBetween('transaction_date', [$start, $end])->with('resident')
+            ->orderByDesc('transaction_date')->orderByDesc('id');
+
         $data = [
             'income' => $income,
             'expense' => $expense,
@@ -27,13 +30,13 @@ class DashboardController extends Controller
             'monthIncome' => $monthIncome,
             'monthExpense' => $monthExpense,
             'monthBalance' => $monthIncome - $monthExpense,
-            'recentTransactions' => CashTransaction::query()->whereBetween('transaction_date', [$start, $end])->with('resident')
-                ->orderByDesc('transaction_date')->orderByDesc('id')->limit(8)->get(),
+            'recentTransactions' => $recentTransactions->get(),
         ];
 
         if (! $request->user()) {
             return view('welcome', $data + [
                 'reportMonth' => Carbon::now()->locale('id')->translatedFormat('F Y'),
+                'latestAnnouncements' => Announcement::query()->orderByDesc('is_pinned')->orderByDesc('created_at')->limit(3)->get(),
             ]);
         }
 

@@ -5,15 +5,14 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 
 use App\Models\CashTransaction;
-use App\Models\Resident;
-use App\Models\ResidentBill;
+use App\Models\Due;
+use App\Support\DueBillingService;
 use App\Support\SpreadsheetXml;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Illuminate\Support\Facades\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -47,7 +46,7 @@ class TransactionController extends Controller
 
         return view('admin.transaksi.index', [
             'transactions' => (clone $transactions)->with(['resident', 'billPayment'])->orderByDesc('transaction_date')
-                ->orderByDesc('id')->paginate(15)->withQueryString(),
+                ->orderByDesc('id')->get(),
             'filters' => $filters,
             'income' => $income,
             'expense' => $expense,
@@ -100,51 +99,43 @@ class TransactionController extends Controller
                 'transaction_date' => now()->toDateString(),
                 'type' => $request->query('type') === 'expense' ? 'expense' : 'income',
             ]),
-            'residents' => Resident::query()->orderBy('name')->get(),
             'categories' => $request->query('type') === 'expense' ? self::EXPENSE_CATEGORIES : self::CATEGORIES,
-            'residentCount' => Resident::query()->where('status', 'active')->count(),
+            'dueTypes' => Due::TYPES,
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, DueBillingService $billing): RedirectResponse
     {
         $type = $request->validate([
             'type' => ['required', Rule::in(['income', 'expense'])],
         ])['type'];
 
         if ($type === 'expense') {
-            CashTransaction::create($this->validated($request) + ['created_by' => $request->user()->id]);
+            $validated = $this->validated($request);
+            $receipt = $request->file('receipt');
+            unset($validated['receipt']);
+
+            if ($receipt) {
+                $validated['receipt_path'] = $receipt->store('receipts', 'public');
+            }
+
+            CashTransaction::create($validated + ['created_by' => $request->user()->id]);
 
             return redirect()->route('transaksi.index')->with('success', 'Pengeluaran berhasil dicatat.');
         }
 
         $validated = $this->validatedBill($request);
-        $residents = Resident::query()
-            ->where('status', 'active')
-            ->with('user')
-            ->orderBy('id')
-            ->get();
 
-        if ($residents->isEmpty()) {
-            throw ValidationException::withMessages([
-                'residents' => 'Belum ada warga aktif yang dapat menerima tagihan.',
-            ]);
-        }
-
-        DB::transaction(function () use ($validated, $request, $residents): void {
-            $bill = ResidentBill::create([
-                ...$validated,
-                'due_date' => now()->addDays(2)->toDateString(),
+        DB::transaction(function () use ($validated, $request, $billing): void {
+            $due = Due::create([
+                'name' => $validated['description'],
+                'category' => $validated['category'],
+                'description' => $validated['description'],
+                'amount' => $validated['amount'],
+                'type' => $validated['due_type'],
                 'created_by' => $request->user()->id,
             ]);
-
-            foreach ($residents as $resident) {
-                $bill->payments()->create([
-                    'resident_id' => $resident->id,
-                    'user_id' => $resident->user?->id,
-                    'resident_name' => $resident->name,
-                ]);
-            }
+            $billing->syncDue($due);
         });
 
         return redirect()->route('transaksi.index')->with('success', 'Tagihan dibuat untuk seluruh warga aktif. Pemasukan dicatat setelah pembayaran terkonfirmasi.');
@@ -184,7 +175,7 @@ class TransactionController extends Controller
             'description' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'integer', 'min:1', 'max:999999999999'],
             'transaction_date' => ['required', 'date_format:Y-m-d'],
-            'resident_id' => ['nullable', 'integer', 'exists:residents,id'],
+            'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
         ], [
             'amount.integer' => 'Jumlah harus berupa angka bulat, contoh: 10000 atau 10.000.',
         ]);
@@ -193,11 +184,23 @@ class TransactionController extends Controller
     private function validatedBill(Request $request): array
     {
         $this->normalizeAmount($request);
+        $isFlexibleDonation = $request->input('category') === 'Sumbangan/Donasi';
+        $isOneTimeCategory = in_array($request->input('category'), Due::ONE_TIME_CATEGORIES, true);
+
+        if ($isFlexibleDonation) {
+            $request->merge(['amount' => 0]);
+        }
+        if ($isOneTimeCategory) {
+            $request->merge(['due_type' => 'one_time']);
+        }
 
         return $request->validate([
             'category' => ['required', Rule::in(self::CATEGORIES)],
             'description' => ['required', 'string', 'max:255'],
-            'amount' => ['required', 'integer', 'min:1', 'max:999999999999'],
+            'amount' => $isFlexibleDonation
+                ? ['required', 'integer', 'min:0', 'max:999999999999']
+                : ['required', 'integer', 'min:1', 'max:999999999999'],
+            'due_type' => ['required', Rule::in(array_keys(Due::TYPES))],
         ], [
             'amount.integer' => 'Jumlah harus berupa angka bulat, contoh: 10000 atau 10.000.',
         ]);

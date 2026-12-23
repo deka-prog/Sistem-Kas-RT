@@ -44,6 +44,7 @@
         .summary-balance .summary-dot{background:#1769aa}
         .summary-value{display:block;margin-top:9px;color:#1c2b3a;font-size:clamp(19px,3vw,24px);font-weight:750;letter-spacing:-.55px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
         .transactions{overflow:hidden;border:1px solid #e6ecf2;border-radius:16px;background:#fff;box-shadow:0 5px 18px #18344d08}
+        .transaction-slide[hidden]{display:none}
         .transaction-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid #edf1f5}
         .transaction-row:last-child{border-bottom:0}
         .transaction-info{display:flex;align-items:center;gap:12px;min-width:0}
@@ -52,9 +53,23 @@
         .transaction-copy{min-width:0}
         .transaction-title{display:block;color:#24374a;font-size:13px;font-weight:700;overflow-wrap:anywhere}
         .transaction-meta{display:block;margin-top:3px;color:#778697;font-size:11px}
+        .transaction-receipt{display:inline-block;margin-top:6px;border:0;padding:0;background:transparent;color:#1769aa;font:inherit;font-size:11px;font-weight:700;text-decoration:underline;cursor:pointer}
+        .transaction-receipt-image-button{display:block;margin-top:8px;border:0;padding:0;background:transparent;cursor:pointer}
+        .transaction-description{display:block;margin-top:5px;color:#718091;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+        .transaction-receipt-image{display:block;width:84px;height:84px;margin-top:8px;border:1px solid #dce5ec;border-radius:10px;object-fit:cover;background:#f4f7fb}
         .transaction-amount{font-size:13px;font-weight:750;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
         .income{color:#16845b}.expense{color:#d34f58}
         .empty{padding:34px 20px;color:#718091;font-size:13px;text-align:center}
+        .announcements{display:grid;gap:12px}
+        .announcement-card{padding:16px 18px;border:1px solid #e6ecf2;border-radius:16px;background:#fff;box-shadow:0 5px 18px #18344d08}
+        .announcement-title{display:flex;align-items:center;gap:8px;color:#24374a;font-size:14px;font-weight:750}
+        .announcement-badge{padding:3px 7px;border-radius:999px;background:#e9f5ff;color:#1769aa;font-size:10px;font-weight:700}
+        .announcement-date,.announcement-body{margin:6px 0 0;color:#718091;font-size:12px;line-height:1.6}
+        .announcement-photo{display:block;width:100%;max-height:260px;margin-top:10px;border-radius:12px;object-fit:cover;background:#f4f7fb}
+        .transaction-controls{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px}
+        .slider-button,.slider-indicator{min-width:38px;min-height:38px;padding:8px 12px;border:1px solid #dce5ec;border-radius:10px;background:#fff;color:#344a5d;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+        .slider-button:hover,.slider-indicator:hover{background:#edf3f7}
+        .slider-button:disabled{opacity:.45;cursor:not-allowed}
         .privacy-note{margin:12px 2px 0;color:#778697;font-size:11px;line-height:1.6}
         .site-footer{padding:18px 20px;border-top:1px solid #e6ecf2;color:#778697;font-size:11px;text-align:center}
         @media(max-width:600px){
@@ -101,6 +116,34 @@
             </div>
         </section>
 
+        <section class="report-section" aria-labelledby="announcements-heading">
+            <div class="section-heading">
+                <div>
+                    <h2 id="announcements-heading">Pengumuman terbaru</h2>
+                    <p class="section-note">Informasi dan agenda terbaru dari pengurus RT.</p>
+                </div>
+            </div>
+            @if ($latestAnnouncements->isEmpty())
+                <div class="transactions"><div class="empty">Belum ada pengumuman dari pengurus.</div></div>
+            @else
+                <div class="announcements">
+                    @foreach ($latestAnnouncements as $item)
+                        <article class="announcement-card">
+                            <div class="announcement-title">
+                                {{ $item->title }}
+                                @if ($item->is_pinned)<span class="announcement-badge">Disematkan</span>@endif
+                            </div>
+                            @if ($item->event_date)<p class="announcement-date">Tanggal acara: {{ $item->event_date->format('d/m/Y') }}</p>@endif
+                            <p class="announcement-body">{{ \Illuminate\Support\Str::limit($item->body, 100) }}</p>
+                            @if ($item->photo_path)
+                                <img class="announcement-photo" src="{{ asset('storage/'.ltrim($item->photo_path, '/')) }}" alt="Foto {{ $item->title }}">
+                            @endif
+                        </article>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+
         <section class="report-section" aria-labelledby="summary-heading">
             <div class="section-heading">
                 <div>
@@ -133,28 +176,80 @@
                 <div>
                     <h2 id="transactions-heading">Aktivitas kas · {{ $reportMonth }}</h2>
                 </div>
-                <a class="export-link" href="{{ route('laporan.transaksi.export') }}">Ekspor Excel seluruh transaksi</a>
+                <a class="export-link" href="{{ route('laporan.transaksi.export') }}">Ekspor Excel transaksi bulan ini</a>
             </div>
-            <div class="transactions">
-                @forelse ($recentTransactions as $transaction)
-                    @php($isIncome = $transaction->type === 'income')
-                    <article class="transaction-row">
-                        <div class="transaction-info">
-                            <span class="transaction-icon {{ $isIncome ? '' : 'expense' }}" aria-hidden="true">{{ $isIncome ? '+' : '−' }}</span>
-                            <div class="transaction-copy">
-                                <span class="transaction-title">{{ $transaction->category }}</span>
-                                <span class="transaction-meta">{{ $isIncome ? 'Pemasukan' : 'Pengeluaran' }} · {{ $transaction->transaction_date->format('d/m/Y') }}</span>
-                            </div>
+            @if ($recentTransactions->isEmpty())
+                <div class="transactions"><div class="empty">Belum ada transaksi kas pada bulan ini.</div></div>
+            @else
+                <div id="transaction-slider" aria-live="polite">
+                    @foreach ($recentTransactions->chunk(8) as $slideIndex => $slide)
+                        <div class="transactions transaction-slide" data-slide="{{ $slideIndex }}" @if ($slideIndex > 0) hidden @endif>
+                            @foreach ($slide as $transaction)
+                                @php($isIncome = $transaction->type === 'income')
+                                <article class="transaction-row">
+                                    <div class="transaction-info">
+                                        <span class="transaction-icon {{ $isIncome ? '' : 'expense' }}" aria-hidden="true">{{ $isIncome ? '+' : '−' }}</span>
+                                        <div class="transaction-copy">
+                                            <span class="transaction-title">{{ $transaction->category }}</span>
+                                            <span class="transaction-meta">{{ $isIncome ? 'Pemasukan' : 'Pengeluaran' }} · {{ $transaction->transaction_date->format('d/m/Y') }}</span>
+                                            @if ($transaction->description)
+                                                <span class="transaction-description">{{ $transaction->description }}</span>
+                                            @endif
+                                            @if ($transaction->receipt_path)
+                                                @php($receiptUrl = asset('storage/'.ltrim($transaction->receipt_path, '/')))
+                                                @php($receiptExtension = strtolower(pathinfo($transaction->receipt_path, PATHINFO_EXTENSION)))
+                                                @if (in_array($receiptExtension, ['jpg', 'jpeg', 'png'], true))
+                                                    <button class="transaction-receipt-image-button" type="button" data-receipt-preview data-receipt-url="{{ $receiptUrl }}" data-receipt-kind="image" aria-label="Pratinjau bukti {{ $transaction->category }}">
+                                                        <img class="transaction-receipt-image" src="{{ $receiptUrl }}" alt="Bukti transaksi {{ $transaction->category }}">
+                                                    </button>
+                                                @else
+                                                    <button class="transaction-receipt" type="button" data-receipt-preview data-receipt-url="{{ $receiptUrl }}" data-receipt-kind="pdf">Lihat bukti transaksi</button>
+                                                @endif
+                                            @endif
+                                        </div>
+                                    </div>
+                                    <strong class="transaction-amount {{ $isIncome ? 'income' : 'expense' }}">{{ $isIncome ? '+' : '−' }} Rp {{ number_format($transaction->amount, 0, ',', '.') }}</strong>
+                                </article>
+                            @endforeach
                         </div>
-                        <strong class="transaction-amount {{ $isIncome ? 'income' : 'expense' }}">{{ $isIncome ? '+' : '−' }} Rp {{ number_format($transaction->amount, 0, ',', '.') }}</strong>
-                    </article>
-                @empty
-                    <div class="empty">Belum ada transaksi kas pada bulan ini.</div>
-                @endforelse
-            </div>
+                    @endforeach
+                </div>
+                @if ($recentTransactions->count() > 8)
+                    <div class="transaction-controls" aria-label="Navigasi aktivitas kas">
+                        <button class="slider-button" type="button" data-slider-prev aria-label="Halaman sebelumnya">← Sebelumnya</button>
+                        <button class="slider-button" type="button" data-slider-next aria-label="Halaman berikutnya">Berikutnya →</button>
+                    </div>
+                @endif
+            @endif
         </section>
+
     </main>
 
+    @include('layouts._receipt-preview')
     <footer class="site-footer">Kas RT · Informasi kas lingkungan untuk warga</footer>
+    <script>
+        (() => {
+            const slider = document.getElementById('transaction-slider');
+            if (!slider) return;
+
+            const slides = [...slider.querySelectorAll('[data-slide]')];
+            const previous = document.querySelector('[data-slider-prev]');
+            const next = document.querySelector('[data-slider-next]');
+            let current = 0;
+
+            const showSlide = (index) => {
+                current = Math.max(0, Math.min(index, slides.length - 1));
+                slides.forEach((slide, slideIndex) => {
+                    slide.hidden = slideIndex !== current;
+                });
+                if (previous) previous.disabled = current === 0;
+                if (next) next.disabled = current === slides.length - 1;
+            };
+
+            previous?.addEventListener('click', () => showSlide(current - 1));
+            next?.addEventListener('click', () => showSlide(current + 1));
+            showSlide(0);
+        })();
+    </script>
 </body>
 </html>

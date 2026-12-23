@@ -4,13 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\CashTransaction;
 use App\Support\SpreadsheetXml;
+use Illuminate\Support\Carbon;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PublicCashTransactionExportController extends Controller
 {
     public function __invoke(): StreamedResponse
     {
-        $query = CashTransaction::query()->orderBy('transaction_date')->orderBy('id');
+        $start = Carbon::now()->startOfMonth()->toDateString();
+        $end = Carbon::now()->endOfMonth()->toDateString();
+        $query = CashTransaction::query()->whereBetween('transaction_date', [$start, $end])
+            ->orderBy('transaction_date')->orderBy('id');
 
         return response()->streamDownload(function () use ($query): void {
             $output = fopen('php://output', 'w');
@@ -36,7 +40,7 @@ class PublicCashTransactionExportController extends Controller
 
             fwrite($output, '</Table></Worksheet></Workbook>');
             fclose($output);
-        }, 'transaksi-kas-rt-keseluruhan.xls', [
+        }, 'transaksi-kas-rt-bulan-ini.xls', [
             'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
         ]);
     }

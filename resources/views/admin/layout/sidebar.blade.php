@@ -5,6 +5,8 @@
     <a class="nav-link {{ request()->routeIs('transaksi.*') ? 'active' : '' }}" href="{{ route('transaksi.index') }}">Transaksi</a>
     <a class="nav-link {{ request()->routeIs('pengumuman.*') ? 'active' : '' }}" href="{{ route('pengumuman.index') }}">Pengumuman</a>
     <a class="nav-link {{ request()->routeIs('iuran.*') ? 'active' : '' }}" href="{{ route('iuran.index') }}">Daftar Iuran</a>
+    <a class="nav-link {{ request()->routeIs('pengeluaran.*') ? 'active' : '' }}" href="{{ route('pengeluaran.index') }}">Pengeluaran Kas</a>
+    <a class="nav-link {{ request()->routeIs('konfirmasi-pembayaran.*') ? 'active' : '' }}" href="{{ route('konfirmasi-pembayaran.index') }}">Konfirmasi Pembayaran</a>
     <div class="nav-label">Laporan</div>
     <a class="nav-link {{ request()->routeIs('laporan.arus-kas') ? 'active' : '' }}" href="{{ route('laporan.arus-kas') }}">Arus Kas</a>
     <a class="nav-link {{ request()->routeIs('tunggakan.*') ? 'active' : '' }}" href="{{ route('tunggakan.index') }}">Rekap Tunggakan</a>

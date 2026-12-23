@@ -16,24 +16,23 @@ class ResidentController extends Controller
     {
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in(['active', 'inactive'])],
         ]);
         $search = trim($validated['q'] ?? '');
+        $status = $validated['status'] ?? '';
 
         return view('admin.warga.index', [
-            'residents' => Resident::query()->with([
-                'user',
-                'latestBillPayment.bill',
-                'latestBillPayment.latestAttempt',
-                'latestBillPayment.attempts' => fn ($query) => $query->where('status', 'settlement'),
-            ])
+            'residents' => Resident::query()->with('user')
                 ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
                     $query->where('name', 'like', '%'.$search.'%')
                         ->orWhere('nik', 'like', '%'.$search.'%')
                         ->orWhere('phone', 'like', '%'.$search.'%')
                         ->orWhereHas('user', fn ($userQuery) => $userQuery->where('email', 'like', '%'.$search.'%'));
                 }))
+                ->when($status !== '', fn ($query) => $query->where('status', $status))
                 ->orderBy('name')->paginate(15)->withQueryString(),
             'search' => $search,
+            'status' => $status,
         ]);
     }
 
@@ -59,18 +58,6 @@ class ResidentController extends Controller
         $resident->update($this->validated($request, $resident));
 
         return redirect()->route('warga.index')->with('success', 'Data warga berhasil diperbarui.');
-    }
-
-    public function destroy(Resident $resident): RedirectResponse
-    {
-        if ($resident->billPayments()->exists()) {
-            return redirect()->route('warga.index')
-                ->withErrors(['resident' => 'Warga memiliki riwayat tagihan. Ubah status menjadi nonaktif agar riwayat pembayaran tetap terjaga.']);
-        }
-
-        $resident->delete();
-
-        return redirect()->route('warga.index')->with('success', 'Data warga berhasil dihapus.');
     }
 
     private function validated(Request $request, ?Resident $resident = null): array

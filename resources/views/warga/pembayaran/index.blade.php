@@ -11,6 +11,9 @@
         </div>
         <a class="button button-secondary" href="{{ route('pembayaran.export') }}">Ekspor Excel pembayaran warga</a>
     </div>
+    @if (session('payment_cash_error'))
+        <div class="alert alert-error" role="alert">{{ session('payment_cash_error') }}</div>
+    @endif
     <section class="grid cards payment-summary" aria-label="Ringkasan pembayaran">
         <a class="card payment-summary-card {{ $filters['status'] === '' ? 'is-selected' : '' }}" href="{{ route('pembayaran.index') }}">
             <span class="card-label">Semua iuran</span><strong class="card-value">{{ $totalCount }}</strong>
@@ -36,6 +39,7 @@
                                 $attempt = $payment->latestAttempt;
                                 $paidAmount = $payment->attempts->sum('amount');
                                 $remainingAmount = max(0, $bill->amount - $paidAmount);
+                                $isFlexibleDonation = $bill->category === 'Sumbangan/Donasi';
                                 $late = $payment->status !== 'paid' && $bill->due_date->lt(today());
                             @endphp
                             <tr class="{{ $late ? 'payment-row-late' : '' }}">
@@ -47,7 +51,11 @@
                                     @endif
                                 </td>
                                 <td>
-                                    Rp {{ number_format($bill->amount, 0, ',', '.') }}
+                                    @if ($isFlexibleDonation)
+                                        Nominal bebas
+                                    @else
+                                        Rp {{ number_format($bill->amount, 0, ',', '.') }}
+                                    @endif
                                     @if ($paidAmount > 0 && $payment->status !== 'paid')
                                         <div class="muted" style="font-size:12px;margin-top:3px">Terbayar Rp {{ number_format($paidAmount, 0, ',', '.') }}</div>
                                         <div class="muted" style="font-size:12px">Sisa Rp {{ number_format($remainingAmount, 0, ',', '.') }}</div>
@@ -66,6 +74,10 @@
                                         <span class="badge badge-expense">Terlambat</span>
                                     @elseif ($attempt?->status === 'pending')
                                         <span class="badge badge-inactive">Menunggu pembayaran</span>
+                                    @elseif ($payment->payment_method === 'transfer')
+                                        <span class="badge badge-inactive">Menunggu konfirmasi transfer</span>
+                                    @elseif ($payment->payment_method === 'cash')
+                                        <span class="badge badge-inactive">Menunggu konfirmasi Cash</span>
                                     @else
                                         <span class="badge badge-inactive">Belum bayar</span>
                                     @endif
@@ -73,13 +85,15 @@
                                 <td>
                                     @if ($payment->status === 'paid')
                                         <a class="button button-secondary button-small" href="{{ route('pembayaran.invoice', $payment) }}">Unduh invoice PDF</a>
+                                    @elseif ($payment->payment_method === 'transfer')
+                                        @if ($payment->proof_path)
+                                            @php($proofUrl = asset('storage/'.ltrim($payment->proof_path, '/')))
+                                            <button class="receipt-preview-trigger" type="button" data-receipt-preview data-receipt-url="{{ $proofUrl }}" data-receipt-kind="image">Lihat bukti transfer</button>
+                                        @endif
+                                    @elseif ($payment->payment_method === 'cash')
+                                        <span class="muted" style="font-size:12px">Menunggu konfirmasi admin.</span>
                                     @else
-                                        <form method="POST" action="{{ route('pembayaran.confirm', $payment) }}" data-payment-confirmation data-payment-description="{{ $bill->description }}" data-payment-remaining="{{ $remainingAmount }}">
-                                            @csrf
-                                            <input type="hidden" name="amount" data-payment-submitted-amount>
-                                            <input type="hidden" name="confirmation_id" value="{{ Illuminate\Support\Str::uuid() }}">
-                                            <button class="button button-small" type="submit">{{ $paidAmount > 0 ? 'Konfirmasi sisa pembayaran' : 'Konfirmasi pembayaran' }}</button>
-                                        </form>
+                                        <button class="button button-small" type="button" data-payment-method-trigger data-transfer-action="{{ route('pembayaran.transfer', $payment) }}" data-cash-action="{{ route('pembayaran.cash', $payment) }}" data-remaining="{{ $remainingAmount }}" data-flexible="{{ $isFlexibleDonation ? 'true' : 'false' }}" data-confirmation-id="{{ Illuminate\Support\Str::uuid() }}">Konfirmasi pembayaran</button>
                                     @endif
                                 </td>
                             </tr>
@@ -91,122 +105,46 @@
         @endif
     </section>
 
-    <dialog class="approval-dialog" id="payment-amount-dialog" aria-labelledby="payment-amount-title" aria-describedby="payment-amount-description">
+    <dialog class="approval-dialog" id="payment-method-dialog" aria-labelledby="payment-method-title">
         <div class="approval-dialog-content">
-            <div class="approval-dialog-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none">
-                    <path d="M4.5 7.5h15v11h-15zM4.5 10.5h15M8 15h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-                    <path d="M8 4.5v3m8-3v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-                </svg>
-            </div>
             <div class="approval-dialog-eyebrow">Konfirmasi pembayaran</div>
-            <h2 id="payment-amount-title">Masukkan nominal pembayaran</h2>
-            <p class="approval-dialog-copy" id="payment-amount-description">Nominal harus sama persis dengan sisa tagihan. Uang yang kurang atau nominal yang berlebih tidak dapat dikonfirmasi.</p>
-            <div class="approval-dialog-person">
-                <span class="approval-person-avatar" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none">
-                        <path d="M4 19.5h16M6.5 16V9.5h3V16m2-10.5h3V16m2-3h3V16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                </span>
-                <span class="approval-person-copy">
-                    <strong data-payment-description></strong>
-                    <span data-payment-remaining></span>
-                </span>
-            </div>
+            <h2 id="payment-method-title">Pilih metode pembayaran</h2>
             <div class="field" style="margin-top:18px">
-                <label for="payment-amount-input">Nominal yang harus dibayar (Rp)</label>
-                <input id="payment-amount-input" type="text" inputmode="numeric" autocomplete="off" placeholder="Sesuai nominal tagihan" required>
-                <span class="muted" style="font-size:12px" data-payment-hint></span>
-                <div class="alert alert-error" style="margin:8px 0 0" data-payment-error role="alert" hidden></div>
+                <label for="payment-method-select">Metode pembayaran *</label>
+                <select id="payment-method-select" data-payment-method-select>
+                    <option value="transfer">Transfer</option>
+                    <option value="cash">Cash</option>
+                </select>
             </div>
-            <div class="approval-dialog-actions">
-                <button class="button button-secondary" type="button" data-payment-cancel autofocus>Kembali</button>
-                <button class="button" type="button" data-payment-confirm>Saya sudah membayar</button>
-            </div>
+            <p class="muted" style="margin-top:12px" data-payment-due></p>
+            <form method="POST" action="" enctype="multipart/form-data" data-payment-transfer-form style="margin-top:18px">
+                @csrf
+                <div class="field">
+                    <label for="payment-proof">Bukti transfer *</label>
+                    <input id="payment-proof" type="file" name="proof" accept=".jpg,.jpeg,.png" required>
+                </div>
+                <div class="approval-dialog-actions">
+                    <button class="button button-secondary" type="button" data-payment-method-cancel>Kembali</button>
+                    <button class="button" type="submit">Kirim bukti transfer</button>
+                </div>
+            </form>
+            <form method="POST" action="" data-payment-cash-form style="margin-top:18px" hidden>
+                @csrf
+                <input type="hidden" name="confirmation_id" data-payment-confirmation-id>
+                <div class="field">
+                    <label for="payment-cash-amount">Nominal pembayaran (Rp) *</label>
+                    <input id="payment-cash-amount" type="text" name="amount" inputmode="numeric" required>
+                </div>
+                <div class="alert alert-error" style="margin:8px 0 0" data-payment-cash-error role="alert" hidden></div>
+                <div class="approval-dialog-actions">
+                    <button class="button button-secondary" type="button" data-payment-method-cancel>Kembali</button>
+                    <button class="button" type="submit">Kirim pembayaran Cash</button>
+                </div>
+            </form>
         </div>
     </dialog>
 
-    <script>
-        const paymentAmountDialog = document.getElementById('payment-amount-dialog');
-
-        if (paymentAmountDialog && typeof paymentAmountDialog.showModal === 'function') {
-            let activePaymentForm = null;
-            let activePaymentSubmitter = null;
-            const amountInput = document.getElementById('payment-amount-input');
-            const paymentError = paymentAmountDialog.querySelector('[data-payment-error]');
-
-            document.querySelectorAll('[data-payment-confirmation]').forEach((form) => {
-                form.addEventListener('submit', (event) => {
-                    if (form.dataset.paymentConfirmed === 'true') {
-                        delete form.dataset.paymentConfirmed;
-
-                        return;
-                    }
-
-                    event.preventDefault();
-                    activePaymentForm = form;
-                    activePaymentSubmitter = event.submitter || form.querySelector('[type="submit"]');
-                    paymentError.hidden = true;
-                    amountInput.value = String(Number(form.dataset.paymentRemaining));
-                    amountInput.max = form.dataset.paymentRemaining;
-                    paymentAmountDialog.querySelector('[data-payment-description]').textContent = form.dataset.paymentDescription;
-                    paymentAmountDialog.querySelector('[data-payment-remaining]').textContent = `Sisa transaksi Rp ${new Intl.NumberFormat('id-ID').format(Number(form.dataset.paymentRemaining))}`;
-                    paymentAmountDialog.querySelector('[data-payment-hint]').textContent = `Bayar tepat Rp ${new Intl.NumberFormat('id-ID').format(Number(form.dataset.paymentRemaining))}.`;
-                    paymentAmountDialog.showModal();
-                    amountInput.focus();
-                });
-            });
-
-            paymentAmountDialog.querySelector('[data-payment-cancel]').addEventListener('click', () => paymentAmountDialog.close());
-            paymentAmountDialog.querySelector('[data-payment-confirm]').addEventListener('click', () => {
-                if (!activePaymentForm) {
-                    return;
-                }
-
-                const normalizedAmount = amountInput.value.trim().replace(/\./g, '');
-                const amount = Number(normalizedAmount);
-                const remainingAmount = Number(activePaymentForm.dataset.paymentRemaining);
-                if (!/^\d+$/.test(normalizedAmount) || amount < 1) {
-                    paymentError.textContent = 'Masukkan nominal tagihan dalam angka bulat.';
-                    paymentError.hidden = false;
-                    amountInput.focus();
-
-                    return;
-                }
-
-                const formattedAmountDue = new Intl.NumberFormat('id-ID').format(remainingAmount);
-                if (amount < remainingAmount) {
-                    paymentError.textContent = `Uang tidak cukup. Nominal yang harus dibayar Rp ${formattedAmountDue}.`;
-                    paymentError.hidden = false;
-                    amountInput.focus();
-
-                    return;
-                }
-
-                if (amount > remainingAmount) {
-                    paymentError.textContent = `Nominal melebihi tagihan. Bayar tepat Rp ${formattedAmountDue}.`;
-                    paymentError.hidden = false;
-                    amountInput.focus();
-
-                    return;
-                }
-
-                activePaymentForm.querySelector('[data-payment-submitted-amount]').value = normalizedAmount;
-                activePaymentForm.dataset.paymentConfirmed = 'true';
-                activePaymentForm.requestSubmit();
-            });
-            paymentAmountDialog.addEventListener('close', () => {
-                activePaymentForm = null;
-                activePaymentSubmitter?.focus();
-                activePaymentSubmitter = null;
-            });
-            paymentAmountDialog.addEventListener('click', (event) => {
-                if (event.target === paymentAmountDialog) {
-                    paymentAmountDialog.close();
-                }
-            });
-        }
-    </script>
+    @include('layouts._receipt-preview')
 @endsection
 
 @push('styles')
@@ -215,4 +153,96 @@
         td .button{white-space:nowrap}
         @media(max-width:560px){.topline{flex-direction:column;align-items:stretch}.topline .button{width:100%}th,td{padding:11px 12px}}
     </style>
+@endpush
+
+@push('scripts')
+    <script>
+        (() => {
+            const dialog = document.getElementById('payment-method-dialog');
+            if (!dialog) return;
+
+            const select = dialog.querySelector('[data-payment-method-select]');
+            const transferForm = dialog.querySelector('[data-payment-transfer-form]');
+            const cashForm = dialog.querySelector('[data-payment-cash-form]');
+            const amountInput = dialog.querySelector('#payment-cash-amount');
+            const confirmationId = dialog.querySelector('[data-payment-confirmation-id]');
+            const paymentDue = dialog.querySelector('[data-payment-due]');
+            const paymentCashError = dialog.querySelector('[data-payment-cash-error]');
+
+            const showMethod = () => {
+                const isTransfer = select.value === 'transfer';
+                transferForm.hidden = !isTransfer;
+                cashForm.hidden = isTransfer;
+            };
+
+            document.querySelectorAll('[data-payment-method-trigger]').forEach((trigger) => {
+                trigger.addEventListener('click', () => {
+                    transferForm.action = trigger.dataset.transferAction;
+                    cashForm.action = trigger.dataset.cashAction;
+                    confirmationId.value = trigger.dataset.confirmationId;
+                    amountInput.value = trigger.dataset.flexible === 'true' ? '' : trigger.dataset.remaining;
+                    cashForm.dataset.remaining = trigger.dataset.remaining;
+                    cashForm.dataset.flexible = trigger.dataset.flexible;
+                    paymentCashError.hidden = true;
+                    paymentDue.textContent = trigger.dataset.flexible === 'true'
+                        ? 'Nominal bebas sesuai kemampuan.'
+                        : `Nominal yang harus dibayar Rp ${new Intl.NumberFormat('id-ID').format(Number(trigger.dataset.remaining))}.`;
+                    select.value = 'transfer';
+                    showMethod();
+                    dialog.showModal();
+                });
+            });
+
+            select.addEventListener('change', showMethod);
+            cashForm.addEventListener('submit', (event) => {
+                if (cashForm.dataset.paymentConfirmed === 'true') {
+                    delete cashForm.dataset.paymentConfirmed;
+
+                    return;
+                }
+
+                event.preventDefault();
+                const normalizedAmount = amountInput.value.trim().replace(/\./g, '');
+                const amount = Number(normalizedAmount);
+                const remainingAmount = Number(cashForm.dataset.remaining);
+                const flexible = cashForm.dataset.flexible === 'true';
+
+                if (!/^\d+$/.test(normalizedAmount) || amount < 1) {
+                    paymentCashError.textContent = 'Masukkan nominal tagihan dalam angka bulat.';
+                    paymentCashError.hidden = false;
+                    amountInput.focus();
+
+                    return;
+                }
+
+                if (!flexible) {
+                    const formattedAmountDue = new Intl.NumberFormat('id-ID').format(remainingAmount);
+                    if (amount < remainingAmount) {
+                        paymentCashError.textContent = `Uang tidak cukup. Nominal yang harus dibayar tepat Rp ${formattedAmountDue}.`;
+                        paymentCashError.hidden = false;
+                        amountInput.focus();
+
+                        return;
+                    }
+                    if (amount > remainingAmount) {
+                        paymentCashError.textContent = `Nominal melebihi tagihan. Nominal yang harus dibayar tepat Rp ${formattedAmountDue}.`;
+                        paymentCashError.hidden = false;
+                        amountInput.focus();
+
+                        return;
+                    }
+                }
+
+                amountInput.value = normalizedAmount;
+                cashForm.dataset.paymentConfirmed = 'true';
+                cashForm.requestSubmit();
+            });
+            dialog.querySelectorAll('[data-payment-method-cancel]').forEach((button) => {
+                button.addEventListener('click', () => dialog.close());
+            });
+            dialog.addEventListener('click', (event) => {
+                if (event.target === dialog) dialog.close();
+            });
+        })();
+    </script>
 @endpush

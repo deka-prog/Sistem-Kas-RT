@@ -10,6 +10,9 @@ use App\Models\ResidentBill;
 use App\Models\ResidentFeedback;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class NewFeaturesTest extends TestCase
@@ -134,27 +137,10 @@ class NewFeaturesTest extends TestCase
         $this->assertSoftDeleted('cash_transactions', ['id' => $income->id]);
     }
 
-    public function test_budget_is_saved_and_overspending_shows_warning(): void
+    public function test_budget_dashboard_is_removed(): void
     {
-        $admin = $this->admin();
-
-        $this->actingAs($admin)->put(route('anggaran.update'), ['limits' => ['Kebersihan' => '50.000', 'Keamanan' => '']])
-            ->assertRedirect(route('anggaran.index'));
-        $this->assertDatabaseHas('expense_budgets', ['category' => 'Kebersihan', 'monthly_limit' => 50000]);
-        $this->assertDatabaseMissing('expense_budgets', ['category' => 'Keamanan']);
-        $this->actingAs($admin)->get(route('anggaran.index'))->assertOk()->assertSee('Anggaran Bulanan');
-
-        $this->actingAs($admin)->post(route('pengeluaran.store'), [
-            'category' => 'Kebersihan',
-            'description' => 'Alat kebersihan besar',
-            'amount' => '80000',
-            'transaction_date' => now()->toDateString(),
-        ])->assertRedirect(route('pengeluaran.index'))
-            ->assertSessionHas('success', fn (string $message) => str_contains($message, 'Peringatan'));
-
-        $this->actingAs($admin)->get(route('pengeluaran.index'))->assertOk()->assertSee('Melebihi anggaran');
-        $this->actingAs($admin)->put(route('anggaran.update'), ['limits' => ['Kebersihan' => 'abc']])
-            ->assertSessionHasErrors();
+        $this->assertFalse(Route::has('anggaran.index'));
+        $this->assertFalse(Route::has('anggaran.update'));
     }
 
     public function test_expense_excel_export_contains_rows(): void
@@ -202,6 +188,7 @@ class NewFeaturesTest extends TestCase
         $this->actingAs($admin)->get(route('pengumuman.create'))->assertOk()
             ->assertSee('Tanggal acara')
             ->assertSee('name="event_date" type="date"', false)
+            ->assertSee('name="photo" type="file"', false)
             ->assertSee('Tanggal wajib untuk jenis Agenda.')
             ->assertSee("eventDate.required = isAgenda", false);
 
@@ -235,6 +222,12 @@ class NewFeaturesTest extends TestCase
             ->assertSee('Kerja bakti Minggu pagi')
             ->assertSee('Tanggal acara: '.$eventDateLabel);
         $this->get('/')->assertDontSee('Agenda mendatang');
+        $this->post(route('logout'))->assertRedirect(route('dashboard'));
+        $this->get('/')->assertOk()
+            ->assertSeeInOrder(['Pengumuman terbaru', 'Ringkasan kas'])
+            ->assertSee('Pengumuman terbaru')
+            ->assertSee('Kerja bakti Minggu pagi')
+            ->assertSee('Tanggal acara: '.$eventDateLabel);
         $this->actingAs($user)->post(route('pengumuman.store'), [
             'type' => 'info', 'title' => 'x', 'body' => 'y',
         ])->assertForbidden();
@@ -249,6 +242,49 @@ class NewFeaturesTest extends TestCase
 
         $this->actingAs($admin)->delete(route('pengumuman.destroy', $announcement))->assertRedirect(route('pengumuman.index'));
         $this->assertDatabaseCount('announcements', 0);
+    }
+
+    public function test_announcement_photo_can_be_uploaded_replaced_and_viewed(): void
+    {
+        Storage::fake('public');
+        $admin = $this->admin();
+        $user = $this->residentUser();
+
+        $this->actingAs($admin)->post(route('pengumuman.store'), [
+            'type' => 'info',
+            'title' => 'Pengumuman dengan foto',
+            'body' => 'Isi pengumuman.',
+            'photo' => UploadedFile::fake()->image('pengumuman-awal.jpg', 600, 400),
+        ])->assertRedirect(route('pengumuman.index'));
+
+        $announcement = Announcement::query()->where('title', 'Pengumuman dengan foto')->firstOrFail();
+        $this->assertNotNull($announcement->photo_path);
+        Storage::disk('public')->assertExists($announcement->photo_path);
+        $oldPhoto = $announcement->photo_path;
+
+        $this->post(route('logout'))->assertRedirect(route('dashboard'));
+        $this->get('/')->assertOk()->assertSee(asset('storage/'.ltrim($oldPhoto, '/')), false);
+
+        $this->actingAs($user)->get(route('info-rt.index'))->assertOk()
+            ->assertSee(asset('storage/'.ltrim($oldPhoto, '/')), false);
+
+        $this->actingAs($admin)->put(route('pengumuman.update', $announcement), [
+            'type' => 'info',
+            'title' => 'Pengumuman dengan foto baru',
+            'body' => 'Isi diperbarui.',
+            'event_date' => '',
+            'photo' => UploadedFile::fake()->image('pengumuman-baru.png', 600, 400),
+        ])->assertRedirect(route('pengumuman.index'));
+
+        $announcement->refresh();
+        $this->assertNotSame($oldPhoto, $announcement->photo_path);
+        Storage::disk('public')->assertMissing($oldPhoto);
+        Storage::disk('public')->assertExists($announcement->photo_path);
+
+        $this->post(route('logout'))->assertRedirect(route('dashboard'));
+        $this->get('/')->assertOk()->assertSee(asset('storage/'.ltrim($announcement->photo_path, '/')), false);
+        $this->actingAs($user)->get(route('info-rt.index'))->assertOk()
+            ->assertSee(asset('storage/'.ltrim($announcement->photo_path, '/')), false);
     }
 
     public function test_regular_announcement_can_include_an_upcoming_event_date_for_residents(): void
@@ -359,12 +395,13 @@ class NewFeaturesTest extends TestCase
         $this->actingAs($admin)->get(route('iuran.index'))->assertOk()
             ->assertSee('>Transaksi</a>', false)
             ->assertSee('>Data Warga</div>', false)
+            ->assertSee('>Pengeluaran Kas</a>', false)
             ->assertSee('>Rekap Tunggakan</a>', false)
             ->assertDontSee('>Pengeluaran</a>', false)
             ->assertDontSee('>Pemasukan Manual</a>', false)
             ->assertDontSee('>Anggaran Pengeluaran</a>', false);
         $this->actingAs($user)->get('/')->assertOk()
-            ->assertSeeInOrder(['>Laporan kas</a>', '>Iuran &amp; Pembayaran</a>'], false)
+            ->assertSeeInOrder(['>Arus Kas</a>', '>Iuran &amp; Pembayaran</a>'], false)
             ->assertSee('>Pengumuman RT</a>', false)
             ->assertSee('>Rekap Iuran Tahunan</a>', false)
             ->assertDontSee('>Pengeluaran RT</a>', false)

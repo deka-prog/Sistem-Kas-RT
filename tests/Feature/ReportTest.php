@@ -6,6 +6,7 @@ use App\Models\CashTransaction;
 use App\Models\Resident;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class ReportTest extends TestCase
@@ -36,6 +37,7 @@ class ReportTest extends TestCase
         $warga = User::factory()->create(['role' => 'warga', 'resident_id' => $resident->id]);
         $this->actingAs($warga)->get(route('laporan.arus-kas'))->assertOk()
             ->assertSee('Laporan Arus Kas')
+            ->assertSee('>Arus Kas</a>', false)
             ->assertDontSee('Catat pengeluaran');
     }
 
@@ -52,6 +54,9 @@ class ReportTest extends TestCase
             ->assertOk()
             ->assertSee('Laporan Arus Kas')
             ->assertSee('Cetak Laporan')
+            ->assertSee('Reset')
+            ->assertSee(route('laporan.arus-kas'), false)
+            ->assertSee('Periode: 01/11/2026 s.d. 30/11/2026')
             ->assertSee('Rp 80.000')
             ->assertSee('Rp 70.000')
             ->assertSee('Rp 30.000')
@@ -65,5 +70,34 @@ class ReportTest extends TestCase
 
         $this->actingAs($admin)->get(route('laporan.arus-kas', ['from' => '2026-11-30', 'to' => '2026-11-01']))
             ->assertSessionHasErrors('to');
+    }
+
+    public function test_cash_flow_reset_clears_date_inputs_but_keeps_default_report_period(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)->get(route('laporan.arus-kas', ['reset' => 1]))->assertOk()
+            ->assertSee('name="from" value=""', false)
+            ->assertSee('name="to" value=""', false)
+            ->assertSee('Periode: '.now()->startOfMonth()->format('d/m/Y').' s.d. '.now()->format('d/m/Y'));
+    }
+
+    public function test_monthly_pdf_period_uses_date_range_text(): void
+    {
+        $month = Carbon::create(2026, 12, 1);
+        $html = view('reports.monthly-pdf', [
+            'month' => $month,
+            'from' => $month->copy()->startOfMonth(),
+            'to' => $month->copy()->endOfMonth(),
+            'opening' => 0,
+            'income' => collect(),
+            'expense' => collect(),
+            'totalIncome' => 0,
+            'totalExpense' => 0,
+            'closing' => 0,
+            'transactions' => collect(),
+        ])->render();
+
+        $this->assertStringContainsString('Periode: 01/12/2026 s.d. 31/12/2026', $html);
     }
 }

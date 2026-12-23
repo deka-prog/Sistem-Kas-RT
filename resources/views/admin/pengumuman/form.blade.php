@@ -10,7 +10,7 @@
         </div>
     </div>
     <section class="panel" style="padding:22px;max-width:640px">
-        <form method="POST" action="{{ $isEdit ? route('pengumuman.update', $announcement) : route('pengumuman.store') }}">
+        <form method="POST" action="{{ $isEdit ? route('pengumuman.update', $announcement) : route('pengumuman.store') }}" enctype="multipart/form-data">
             @csrf
             @if ($isEdit)
                 @method('PUT')
@@ -37,6 +37,16 @@
                 <div class="field field-wide">
                     <label for="announcement-body">Isi *</label>
                     <textarea id="announcement-body" name="body" maxlength="5000" required>{{ old('body', $announcement->body) }}</textarea>
+                </div>
+                <div class="field field-wide">
+                    <label for="announcement-photo">Foto pengumuman (JPG atau PNG, maks. 2 MB)</label>
+                    <input id="announcement-photo" name="photo" type="file" accept=".jpg,.jpeg,.png">
+                    @if ($isEdit && $announcement->photo_path)
+                        <div style="margin-top:10px">
+                            <img src="{{ asset('storage/'.ltrim($announcement->photo_path, '/')) }}" alt="Foto pengumuman" style="width:180px;height:120px;object-fit:cover;border-radius:10px">
+                            <label style="display:block;margin-top:8px;font-weight:500"><input type="checkbox" name="remove_photo" value="1"> Hapus foto saat ini</label>
+                        </div>
+                    @endif
                 </div>
                 <div class="field field-wide">
                     <label style="font-weight:500"><input type="checkbox" name="is_pinned" value="1" @checked(old('is_pinned', $announcement->is_pinned))> Sematkan di bagian atas</label>

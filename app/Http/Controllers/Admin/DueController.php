@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 
-
 use App\Models\Due;
 use App\Support\DueBillingService;
 use Illuminate\Http\RedirectResponse;
@@ -25,24 +24,28 @@ class DueController extends Controller
         ]);
     }
 
-    public function store(Request $request, DueBillingService $billing): RedirectResponse
+    public function edit(Due $due): View
     {
-        $request->merge([
-            'amount' => preg_replace('/[^0-9]/', '', (string) $request->input('amount')),
+        return view('admin.iuran.form', [
+            'due' => $due,
+            'types' => Due::TYPES,
         ]);
+    }
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'amount' => ['required', 'integer', 'min:1', 'max:999999999'],
-            'type' => ['required', Rule::in(array_keys(Due::TYPES))],
-        ]);
+    public function update(Request $request, Due $due, DueBillingService $billing): RedirectResponse
+    {
+        $data = $this->validated($request);
+        $data['description'] = $data['name'];
+        if ($due->isOneTimeCategory()) {
+            $data['type'] = 'one_time';
+        }
 
-        DB::transaction(function () use ($data, $request, $billing): void {
-            $due = Due::create($data + ['created_by' => $request->user()->id]);
+        DB::transaction(function () use ($data, $due, $billing): void {
+            $due->update($data);
             $billing->syncDue($due);
         });
 
-        return redirect()->route('iuran.index')->with('success', 'Iuran berhasil ditambahkan.');
+        return redirect()->route('iuran.index')->with('success', 'Iuran berhasil diperbarui.');
     }
 
     public function destroy(Due $due): RedirectResponse
@@ -50,5 +53,18 @@ class DueController extends Controller
         $due->delete();
 
         return redirect()->route('iuran.index')->with('success', 'Iuran berhasil dihapus.');
+    }
+
+    private function validated(Request $request): array
+    {
+        $request->merge([
+            'amount' => preg_replace('/[^0-9]/', '', (string) $request->input('amount')),
+        ]);
+
+        return $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'amount' => ['required', 'integer', 'min:1', 'max:999999999'],
+            'type' => ['required', Rule::in(array_keys(Due::TYPES))],
+        ]);
     }
 }

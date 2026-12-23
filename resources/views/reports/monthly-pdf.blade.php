@@ -20,7 +20,7 @@
 <body>
     <div class="header">
         <h1>Laporan Kas RT</h1>
-        <div class="muted">Periode: {{ $month->locale('id')->translatedFormat('F Y') }}</div>
+        <div class="muted">Periode: {{ $from->format('d/m/Y') }} s.d. {{ $to->format('d/m/Y') }}</div>
     </div>
 
     <table>

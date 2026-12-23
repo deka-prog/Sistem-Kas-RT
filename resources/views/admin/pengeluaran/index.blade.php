@@ -7,11 +7,6 @@
             <h1>Pengeluaran Kas</h1>
             <p class="muted">Catat dan pantau pengeluaran RT. Setiap pengeluaran otomatis mengurangi saldo dan tampil di laporan arus kas dan dashboard.</p>
         </div>
-        <div class="actions">
-            <a class="button button-secondary" href="{{ route('anggaran.index') }}">Anggaran</a>
-            <a class="button button-secondary" href="{{ route('pengeluaran.export', request()->query()) }}">Ekspor Excel</a>
-            <a class="button" href="{{ route('pengeluaran.create') }}">Catat pengeluaran</a>
-        </div>
     </div>
 
     <section class="grid cards dashboard-stat-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))" aria-label="Ringkasan pengeluaran">
@@ -20,89 +15,91 @@
         <div class="stat-card stat-info"><div class="stat-label">Jumlah catatan</div><div class="stat-value">{{ number_format($count, 0, ',', '.') }}</div></div>
     </section>
 
-    @if ($budgets->isNotEmpty())
-        <section class="panel" style="margin-bottom:18px">
-            <div class="panel-head"><h2>Anggaran bulan ini</h2><a class="button button-secondary button-small" href="{{ route('anggaran.index') }}">Atur anggaran</a></div>
-            <div style="padding:18px 22px;display:grid;gap:14px">
-                @foreach ($budgets as $budget)
-                    @php($percent = $budget['limit'] > 0 ? round($budget['spent'] / $budget['limit'] * 100) : 0)
-                    <div>
-                        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px">
-                            <span style="font-weight:600">{{ $budget['category'] }}</span>
-                            <span class="{{ $budget['spent'] > $budget['limit'] ? 'negative' : 'muted' }}">Rp {{ number_format($budget['spent'], 0, ',', '.') }} / Rp {{ number_format($budget['limit'], 0, ',', '.') }} ({{ $percent }}%)</span>
-                        </div>
-                        <div style="height:8px;border-radius:99px;background:#edf1f5;overflow:hidden"><div style="height:100%;width:{{ min(100, $percent) }}%;background:{{ $percent > 100 ? '#d34f58' : ($percent >= 80 ? '#e0a21a' : '#16845b') }}"></div></div>
-                        @if ($budget['spent'] > $budget['limit'])<div class="negative" style="font-size:12px;margin-top:4px">Melebihi anggaran Rp {{ number_format($budget['spent'] - $budget['limit'], 0, ',', '.') }}</div>@endif
-                    </div>
-                @endforeach
-            </div>
-        </section>
-    @endif
-
     <section class="panel filter-panel">
         <form method="GET" action="{{ route('pengeluaran.index') }}">
             <div class="field"><label for="from">Dari tanggal</label><input id="from" type="date" name="from" value="{{ $filters['from'] }}"></div>
             <div class="field"><label for="to">Sampai tanggal</label><input id="to" type="date" name="to" value="{{ $filters['to'] }}"></div>
-            <div class="field">
-                <label for="category">Kategori</label>
-                <select id="category" name="category">
-                    <option value="">Semua kategori</option>
-                    @foreach ($categories as $category)
-                        <option value="{{ $category }}" @selected($filters['category'] === $category)>{{ $category }}</option>
-                    @endforeach
-                </select>
-            </div>
             <button class="button" type="submit">Terapkan</button>
             <a class="button button-secondary" href="{{ route('pengeluaran.index') }}">Reset</a>
         </form>
     </section>
-
-    @if ($byCategory->isNotEmpty())
-        <section class="panel" style="margin-bottom:18px">
-            <div class="panel-head"><h2>Rincian per kategori</h2></div>
-            <div class="table-wrap"><table>
-                <thead><tr><th>Kategori</th><th style="text-align:right">Total</th><th style="text-align:right">Porsi</th></tr></thead>
-                <tbody>@foreach ($byCategory as $name => $amount)
-                    <tr>
-                        <td style="font-weight:600">{{ $name }}</td>
-                        <td class="negative" style="text-align:right;font-weight:650">Rp {{ number_format($amount, 0, ',', '.') }}</td>
-                        <td style="text-align:right">{{ $total > 0 ? number_format($amount / $total * 100, 1, ',', '.') : 0 }}%</td>
-                    </tr>
-                @endforeach</tbody>
-            </table></div>
-        </section>
-    @endif
 
     <section class="panel">
         <div class="panel-head"><h2>Riwayat pengeluaran</h2></div>
         @if ($expenses->isEmpty())
             <div class="empty">Belum ada pengeluaran untuk filter tersebut.</div>
         @else
-            <div class="table-wrap"><table>
-                <thead><tr><th>No</th><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Warga terkait</th><th>Dicatat oleh</th><th>Nota</th><th style="text-align:right">Nominal</th><th>Aksi</th></tr></thead>
-                <tbody>@foreach ($expenses as $expense)
-                    <tr>
-                        <td>{{ $expenses->firstItem() + $loop->index }}</td>
-                        <td>{{ $expense->transaction_date->format('d/m/Y') }}</td>
-                        <td><span class="badge badge-expense">{{ $expense->category }}</span></td>
-                        <td style="white-space:normal;min-width:220px">{{ $expense->description }}</td>
-                        <td>{{ $expense->resident?->name ?? '-' }}</td>
-                        <td>{{ $expense->creator?->name ?? '-' }}</td>
-                        <td>@if ($expense->receipt_path)<a href="{{ asset('storage/'.ltrim($expense->receipt_path, '/')) }}" target="_blank" rel="noopener" style="text-decoration:underline">Lihat</a>@else - @endif</td>
-                        <td class="negative" style="text-align:right;font-weight:650">Rp {{ number_format($expense->amount, 0, ',', '.') }}</td>
-                        <td>
-                            <div class="actions">
-                                <a class="button button-secondary button-small" href="{{ route('pengeluaran.edit', $expense) }}">Ubah</a>
-                                <form class="inline" method="POST" action="{{ route('pengeluaran.destroy', $expense) }}" onsubmit="return confirm('Hapus pengeluaran ini? Saldo kas akan dihitung ulang.')">
-                                    @csrf @method('DELETE')
-                                    <button class="button button-danger button-small" type="submit">Hapus</button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
-                @endforeach</tbody>
-            </table></div>
-            <div class="pagination"><span>{{ $expenses->total() }} pengeluaran</span>{{ $expenses->links() }}</div>
+            <div id="expense-history-slider" aria-live="polite">
+                @foreach ($expenses->chunk(8) as $slideIndex => $slide)
+                    <div class="expense-history-slide" data-slide="{{ $slideIndex }}" @if ($slideIndex > 0) hidden @endif>
+                        <div class="table-wrap"><table>
+                            <thead><tr><th>No</th><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Dicatat oleh</th><th>Bukti</th><th style="text-align:right">Nominal</th><th>Aksi</th></tr></thead>
+                            <tbody>@foreach ($slide as $expense)
+                                <tr>
+                                    <td>{{ $slideIndex * 8 + $loop->iteration }}</td>
+                                    <td>{{ $expense->transaction_date->format('d/m/Y') }}</td>
+                                    <td><span class="badge badge-expense">{{ $expense->category }}</span></td>
+                                    <td style="white-space:normal;min-width:220px">{{ $expense->description }}</td>
+                                    <td>{{ $expense->creator?->name ?? '-' }}</td>
+                                    <td>@if ($expense->receipt_path)@php($receiptExtension = strtolower(pathinfo($expense->receipt_path, PATHINFO_EXTENSION)))<button class="receipt-preview-trigger" type="button" data-receipt-preview data-receipt-url="{{ asset('storage/'.ltrim($expense->receipt_path, '/')) }}" data-receipt-kind="{{ in_array($receiptExtension, ['jpg', 'jpeg', 'png'], true) ? 'image' : 'pdf' }}">Lihat bukti</button>@else - @endif</td>
+                                    <td class="negative" style="text-align:right;font-weight:650">Rp {{ number_format($expense->amount, 0, ',', '.') }}</td>
+                                    <td>
+                                        <div class="actions">
+                                            <a class="button button-secondary button-small" href="{{ route('pengeluaran.edit', $expense) }}">Ubah</a>
+                                            <form class="inline" method="POST" action="{{ route('pengeluaran.destroy', $expense) }}" onsubmit="return confirm('Hapus pengeluaran ini? Saldo kas akan dihitung ulang.')">
+                                                @csrf @method('DELETE')
+                                                <button class="button button-danger button-small" type="submit">Hapus</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach</tbody>
+                        </table></div>
+                    </div>
+                @endforeach
+            </div>
+            @if ($expenses->count() > 8)
+                <div class="expense-history-controls" aria-label="Navigasi riwayat pengeluaran">
+                    <button class="expense-history-button" type="button" data-slider-prev aria-label="Halaman sebelumnya">← Sebelumnya</button>
+                    <button class="expense-history-button" type="button" data-slider-next aria-label="Halaman berikutnya">Berikutnya →</button>
+                </div>
+            @endif
         @endif
     </section>
+    @include('layouts._receipt-preview')
 @endsection
+
+@push('styles')
+    <style>
+        .expense-history-slide[hidden]{display:none}
+        .expense-history-controls{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 20px;border-top:1px solid #edf1f5}
+        .expense-history-button{min-width:38px;min-height:38px;padding:8px 12px;border:1px solid #dce5ec;border-radius:10px;background:#fff;color:#344a5d;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+        .expense-history-button:hover{background:#edf3f7}
+        .expense-history-button:disabled{opacity:.45;cursor:not-allowed}
+    </style>
+@endpush
+
+@push('scripts')
+    <script>
+        (() => {
+            const slider = document.getElementById('expense-history-slider');
+            if (!slider) return;
+
+            const slides = [...slider.querySelectorAll('[data-slide]')];
+            const previous = document.querySelector('[data-slider-prev]');
+            const next = document.querySelector('[data-slider-next]');
+            let current = 0;
+
+            const showSlide = (index) => {
+                current = Math.max(0, Math.min(index, slides.length - 1));
+                slides.forEach((slide, slideIndex) => slide.hidden = slideIndex !== current);
+                if (previous) previous.disabled = current === 0;
+                if (next) next.disabled = current === slides.length - 1;
+            };
+
+            previous?.addEventListener('click', () => showSlide(current - 1));
+            next?.addEventListener('click', () => showSlide(current + 1));
+            showSlide(0);
+        })();
+    </script>
+@endpush

@@ -16,6 +16,7 @@ class Announcement extends Model
         'type',
         'title',
         'body',
+        'photo_path',
         'event_date',
         'is_pinned',
         'created_by',

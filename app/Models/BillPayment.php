@@ -15,6 +15,8 @@ class BillPayment extends Model
         'user_id',
         'resident_name',
         'status',
+        'payment_method',
+        'proof_path',
         'paid_at',
         'gateway_transaction_id',
         'payment_type',

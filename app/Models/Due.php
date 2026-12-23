@@ -11,7 +11,13 @@ class Due extends Model
         'one_time' => 'Sekali bayar',
     ];
 
-    protected $fillable = ['name', 'amount', 'type', 'created_by'];
+    public const ONE_TIME_CATEGORIES = [
+        'Kegiatan RT',
+        'Sumbangan/Donasi',
+        'Perbaikan',
+    ];
+
+    protected $fillable = ['name', 'category', 'description', 'amount', 'type', 'created_by'];
 
     protected function casts(): array
     {
@@ -23,5 +29,10 @@ class Due extends Model
     public function residentBills(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(ResidentBill::class);
+    }
+
+    public function isOneTimeCategory(): bool
+    {
+        return in_array($this->category, self::ONE_TIME_CATEGORIES, true);
     }
 }

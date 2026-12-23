@@ -5,13 +5,12 @@ namespace App\Http\Controllers\Warga;
 use App\Http\Controllers\Controller;
 
 use App\Models\BillPayment;
-use App\Models\CashTransaction;
 use App\Support\PaymentSpreadsheetExport;
 use App\Support\DueBillingService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -48,9 +47,10 @@ class ResidentPaymentController extends Controller
         ]);
     }
 
-    public function confirm(Request $request, BillPayment $payment): RedirectResponse
+    public function selectCash(Request $request, BillPayment $payment): RedirectResponse
     {
         abort_unless($payment->user_id === $request->user()->id, 404);
+        abort_unless($payment->status === 'pending', 404);
 
         $amount = $request->input('amount');
         if (is_string($amount)) {
@@ -67,58 +67,65 @@ class ResidentPaymentController extends Controller
         ], [
             'amount.integer' => 'Nominal harus berupa angka bulat, contoh: 10000 atau 10.000.',
         ]);
-        $confirmationId = 'MANUAL-'.$payment->id.'-'.$validated['confirmation_id'];
 
-        return DB::transaction(function () use ($payment, $request, $validated, $confirmationId): RedirectResponse {
-            $lockedPayment = BillPayment::query()->lockForUpdate()->findOrFail($payment->id);
-            abort_unless($lockedPayment->user_id === $request->user()->id, 404);
+        if ($payment->proof_path) {
+            Storage::disk('public')->delete($payment->proof_path);
+        }
 
-            $existingAttempt = $lockedPayment->attempts()->where('order_id', $confirmationId)->first();
-            if ($existingAttempt?->status === 'settlement') {
-                return redirect()->route('pembayaran.index')
-                    ->with('success', 'Konfirmasi pembayaran ini sudah pernah dicatat.');
-            }
-            abort_unless($lockedPayment->status === 'pending', 404);
-
-            $bill = $lockedPayment->bill()->lockForUpdate()->firstOrFail();
-            $paidAmount = $lockedPayment->attempts()->where('status', 'settlement')->sum('amount');
-            $paymentAmount = (int) $validated['amount'];
+        $bill = $payment->bill()->firstOrFail();
+        $paidAmount = $payment->attempts()->where('status', 'settlement')->sum('amount');
+        $paymentAmount = (int) $validated['amount'];
+        if ($bill->category !== 'Sumbangan/Donasi') {
             $amountDue = $bill->amount - $paidAmount;
+            $formattedAmountDue = number_format($amountDue, 0, ',', '.');
             if ($paymentAmount < $amountDue) {
-                return back()->withErrors(['amount' => 'Uang tidak cukup. Nominal yang harus dibayar tepat Rp '.number_format($amountDue, 0, ',', '.').'.']);
+                return redirect()->route('pembayaran.index')->with(
+                    'payment_cash_error',
+                    'Uang tidak cukup. Nominal yang harus dibayar tepat Rp '.$formattedAmountDue.'.',
+                );
             }
             if ($paymentAmount > $amountDue) {
-                return back()->withErrors(['amount' => 'Nominal melebihi tagihan. Nominal yang harus dibayar tepat Rp '.number_format($amountDue, 0, ',', '.').'.']);
+                return redirect()->route('pembayaran.index')->with(
+                    'payment_cash_error',
+                    'Nominal melebihi tagihan. Nominal yang harus dibayar tepat Rp '.$formattedAmountDue.'.',
+                );
             }
+        }
 
-            $attempt = $lockedPayment->attempts()->create([
-                'order_id' => $confirmationId,
-                'amount' => $paymentAmount,
-                'status' => 'settlement',
-                'payment_type' => 'Konfirmasi manual',
-            ]);
-            $transaction = CashTransaction::create([
-                'type' => 'income',
-                'category' => $bill->category,
-                'description' => $bill->description.' - '.$lockedPayment->resident_name,
-                'amount' => $attempt->amount,
-                'transaction_date' => now()->toDateString(),
-                'resident_id' => $lockedPayment->resident_id,
-                'created_by' => $bill->created_by,
-            ]);
+        $payment->attempts()->where('status', 'pending')->delete();
+        $payment->attempts()->create([
+            'order_id' => 'CASH-'.$payment->id.'-'.$validated['confirmation_id'],
+            'amount' => $paymentAmount,
+            'status' => 'pending',
+            'payment_type' => 'Cash',
+        ]);
+        $payment->update(['payment_method' => 'cash', 'proof_path' => null]);
 
-            $paidAmount += $attempt->amount;
-            $isFullyPaid = $paidAmount >= $bill->amount;
-            $lockedPayment->update([
-                'status' => $isFullyPaid ? 'paid' : 'pending',
-                'paid_at' => $isFullyPaid ? now() : null,
-                'payment_type' => 'Konfirmasi manual',
-                'cash_transaction_id' => $transaction->id,
-            ]);
+        return redirect()->route('pembayaran.index')
+            ->with('success', 'Nominal Cash dikirim. Admin akan memeriksa dan mengonfirmasi pembayaran.');
+    }
 
-            return redirect()->route('pembayaran.index')
-                ->with('success', 'Pembayaran berhasil dikonfirmasi dan langsung dicatat sebagai pemasukan kas.');
-        });
+    public function submitTransfer(Request $request, BillPayment $payment): RedirectResponse
+    {
+        abort_unless($payment->user_id === $request->user()->id, 404);
+        abort_unless($payment->status === 'pending', 404);
+
+        $validated = $request->validate([
+            'proof' => ['required', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
+        ], [
+            'proof.mimes' => 'Bukti transfer harus berupa file JPG atau PNG.',
+            'proof.max' => 'Ukuran bukti transfer maksimal 2 MB.',
+        ]);
+
+        if ($payment->proof_path) {
+            Storage::disk('public')->delete($payment->proof_path);
+        }
+
+        $proofPath = $validated['proof']->store('payment-proofs', 'public');
+        $payment->update(['payment_method' => 'transfer', 'proof_path' => $proofPath]);
+
+        return redirect()->route('pembayaran.index')
+            ->with('success', 'Bukti transfer dikirim. Admin akan memeriksa dan mengonfirmasi pembayaran.');
     }
 
     public function invoice(Request $request, BillPayment $payment)

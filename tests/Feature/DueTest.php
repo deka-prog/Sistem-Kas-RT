@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\Due;
+use App\Models\CashTransaction;
 use App\Models\Resident;
 use App\Models\ResidentBill;
 use App\Models\User;
+use App\Support\DueBillingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class DueTest extends TestCase
@@ -20,46 +23,109 @@ class DueTest extends TestCase
 
         $warga = User::factory()->create(['role' => 'warga']);
         $this->actingAs($warga)->get(route('iuran.index'))->assertForbidden();
-        $this->post(route('iuran.store'), ['name' => 'X', 'amount' => 1000, 'type' => 'monthly'])->assertForbidden();
         $this->assertDatabaseCount('dues', 0);
     }
 
-    public function test_admin_can_list_create_and_delete_dues(): void
+    public function test_admin_can_list_dues_and_open_payment_list(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
+        Due::create([
+            'name' => 'Iuran Bulanan',
+            'amount' => 50000,
+            'type' => 'monthly',
+            'created_by' => $admin->id,
+        ]);
+        $expense = CashTransaction::create([
+            'type' => 'expense',
+            'category' => 'Perbaikan',
+            'description' => 'Perbaikan jalan',
+            'amount' => 10000,
+            'transaction_date' => now()->toDateString(),
+            'created_by' => $admin->id,
+        ]);
 
         $this->actingAs($admin)->get(route('iuran.index'))->assertOk()
             ->assertSee('Daftar Iuran')
-            ->assertSee('Belum ada data iuran.');
+            ->assertSee('Iuran Bulanan')
+            ->assertSee('Rp 50.000')
+            ->assertSee('Pantau pembayaran')
+            ->assertSee('Ubah')
+            ->assertSee('Hapus')
+            ->assertDontSee('Daftar Pengeluaran')
+            ->assertDontSee('Perbaikan jalan')
+            ->assertDontSee(route('pengeluaran.edit', $expense), false)
+            ->assertDontSee(route('pengeluaran.destroy', $expense), false)
+            ->assertDontSee('id="dues-table_wrapper"', false)
+            ->assertDontSee('Search')
+            ->assertDontSee('Tambah Iuran');
 
-        $this->post(route('iuran.store'), [
-            'name' => 'Iuran Bulanan',
-            'amount' => '50.000',
+        $this->assertFalse(Route::has('iuran.store'));
+        $this->assertTrue(Route::has('iuran.edit'));
+        $this->assertTrue(Route::has('iuran.update'));
+        $this->assertTrue(Route::has('iuran.destroy'));
+    }
+
+    public function test_admin_can_update_and_delete_due(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $due = Due::create([
+            'name' => 'Iuran Lama',
+            'amount' => 50000,
+            'type' => 'monthly',
+            'created_by' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)->get(route('iuran.edit', $due))->assertOk()
+            ->assertSee('Ubah Iuran')
+            ->assertSee('Iuran Lama');
+        $this->put(route('iuran.update', $due), [
+            'name' => 'Iuran Baru',
+            'amount' => '75.000',
+            'type' => 'one_time',
+        ])->assertRedirect(route('iuran.index'));
+        $this->assertDatabaseHas('dues', [
+            'id' => $due->id,
+            'name' => 'Iuran Baru',
+            'description' => 'Iuran Baru',
+            'amount' => 75000,
+            'type' => 'one_time',
+        ]);
+        $this->assertDatabaseHas('resident_bills', [
+            'due_id' => $due->id,
+            'description' => 'Iuran Baru',
+            'amount' => 75000,
+        ]);
+
+        $this->delete(route('iuran.destroy', $due))->assertRedirect(route('iuran.index'));
+        $this->assertDatabaseMissing('dues', ['id' => $due->id]);
+    }
+
+    public function test_special_category_due_edit_forces_one_time_type(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $due = Due::create([
+            'name' => 'Kegiatan RT',
+            'category' => 'Kegiatan RT',
+            'amount' => 50000,
+            'type' => 'monthly',
+            'created_by' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)->get(route('iuran.edit', $due))->assertOk()
+            ->assertDontSee('id="due-type"', false)
+            ->assertSee('name="type" value="one_time"', false);
+
+        $this->actingAs($admin)->put(route('iuran.update', $due), [
+            'name' => 'Kegiatan RT diperbarui',
+            'amount' => '75.000',
             'type' => 'monthly',
         ])->assertRedirect(route('iuran.index'));
 
-        $due = Due::query()->firstOrFail();
-        $this->assertSame(50000, $due->amount);
-
-        $this->get(route('iuran.index'))->assertOk()
-            ->assertSee('Iuran Bulanan')
-            ->assertSee('Rp 50.000');
-
-        $this->delete(route('iuran.destroy', $due))->assertRedirect(route('iuran.index'));
-        $this->assertDatabaseCount('dues', 0);
-    }
-
-    public function test_due_requires_valid_name_amount_and_type(): void
-    {
-        $admin = User::factory()->create(['role' => 'admin']);
-
-        $this->actingAs($admin)->post(route('iuran.store'), [
-            'name' => '',
-            'amount' => '0',
-            'type' => 'invalid',
-        ])->assertSessionHasErrors(['name', 'amount', 'type']);
-
-        $this->assertDatabaseCount('dues', 0);
+        $this->assertDatabaseHas('dues', [
+            'id' => $due->id,
+            'category' => 'Kegiatan RT',
+            'type' => 'one_time',
+        ]);
     }
 
     public function test_admin_due_is_created_for_residents_and_payment_syncs_back_to_admin(): void
@@ -75,11 +141,15 @@ class DueTest extends TestCase
             'resident_id' => $resident->id,
         ]);
 
-        $this->actingAs($admin)->post(route('iuran.store'), [
+        $due = Due::create([
             'name' => 'Iuran Keamanan',
-            'amount' => '25.000',
+            'category' => 'Iuran bulanan',
+            'description' => 'Iuran Keamanan',
+            'amount' => 25000,
             'type' => 'monthly',
-        ])->assertRedirect(route('iuran.index'));
+            'created_by' => $admin->id,
+        ]);
+        app(DueBillingService::class)->syncDue($due);
 
         $bill = ResidentBill::query()->whereNotNull('due_id')->firstOrFail();
         $this->assertDatabaseHas('bill_payments', [
@@ -97,10 +167,14 @@ class DueTest extends TestCase
             ->assertSee('Bulanan');
 
         $payment = $bill->payments()->firstOrFail();
-        $this->post(route('pembayaran.confirm', $payment), [
+        $this->actingAs($warga)->post(route('pembayaran.cash', $payment), [
+            'amount' => '25.000',
+            'confirmation_id' => 'c743e512-c337-4972-8a4c-92b7d449a840',
+        ])->assertRedirect(route('pembayaran.index'));
+        $this->actingAs($admin)->post(route('konfirmasi-pembayaran.confirm', $payment), [
             'amount' => 25000,
             'confirmation_id' => 'd72161b6-6b3b-4ce0-95ba-f8e52d44e927',
-        ])->assertRedirect(route('pembayaran.index'));
+        ])->assertRedirect(route('konfirmasi-pembayaran.index'));
 
         $this->assertDatabaseHas('bill_payments', [
             'id' => $payment->id,
@@ -131,17 +205,22 @@ class DueTest extends TestCase
                 'status' => 'active',
             ]);
             $warga = User::factory()->create(['resident_id' => $resident->id]);
+            $billing = app(DueBillingService::class);
 
-            $this->actingAs($admin)->post(route('iuran.store'), [
+            $monthly = Due::create([
                 'name' => 'Iuran Bulanan',
                 'amount' => 10000,
                 'type' => 'monthly',
-            ])->assertRedirect(route('iuran.index'));
-            $this->post(route('iuran.store'), [
+                'created_by' => $admin->id,
+            ]);
+            $oneTime = Due::create([
                 'name' => 'Iuran Kegiatan',
                 'amount' => 5000,
                 'type' => 'one_time',
-            ])->assertRedirect(route('iuran.index'));
+                'created_by' => $admin->id,
+            ]);
+            $billing->syncDue($monthly);
+            $billing->syncDue($oneTime);
             $this->assertDatabaseCount('resident_bills', 2);
 
             Carbon::setTestNow('2026-12-01 12:00:00');

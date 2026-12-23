@@ -68,6 +68,7 @@
         @media(max-width:700px){.registration-card{padding:19px 16px}.registration-card-header{align-items:flex-start;flex-direction:column}.registration-details{margin-left:0}.registration-approve{width:100%}}
         @media(max-width:560px){main{padding:0 14px 36px}.app-topbar{margin-left:-14px;margin-right:-14px;margin-bottom:22px;padding:0 14px;gap:10px}.account-menu-trigger{gap:6px}.account-menu-trigger .user-avatar{width:34px;height:34px}.account-menu-popover{width:min(205px,calc(100vw - 28px))}.cards{gap:10px}.card{padding:15px}.card-value{font-size:20px}.form-grid{grid-template-columns:1fr}.field-wide{grid-column:auto}.topline{align-items:center}.registration-topline{align-items:flex-start}.registration-count{gap:8px;padding:7px 10px 7px 7px}.registration-count-number{width:34px;height:34px;font-size:17px}.registration-details{grid-template-columns:repeat(2,minmax(0,1fr))}.approval-dialog-content{padding:24px}.approval-dialog-actions{flex-direction:column-reverse}.approval-dialog-actions .button{width:100%}h1{font-size:23px}.profile-layout{grid-template-columns:1fr;padding:18px}.profile-photo-preview{width:190px;height:190px}.master-search{max-width:none}.master-toolbar{align-items:stretch}}
     </style>
+    @stack('styles')
     <style>
         :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#1c2b3a;background:#f4f7fb;font-synthesis:none}
         body{min-height:100vh;background:#f4f7fb;color:#1c2b3a;line-height:1.55}

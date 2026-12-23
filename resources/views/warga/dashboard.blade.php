@@ -2,6 +2,16 @@
 
 @section('title', 'Informasi kas')
 
+@push('styles')
+    <style>
+        .transaction-slider[hidden]{display:none}
+        .transaction-slider-controls{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 20px;border-top:1px solid #edf1f5}
+        .transaction-slider-button,.transaction-slider-indicator{min-width:38px;min-height:38px;padding:8px 12px;border:1px solid #dce5ec;border-radius:10px;background:#fff;color:#344a5d;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+        .transaction-slider-button:hover,.transaction-slider-indicator:hover{background:#edf3f7}
+        .transaction-slider-button:disabled{opacity:.45;cursor:not-allowed}
+    </style>
+@endpush
+
 @section('content')
     <div class="topline">
         <div>
@@ -39,6 +49,9 @@
                             <strong style="font-size:14px">{{ $item->title }}</strong>@if ($item->is_pinned) <span class="badge badge-pending">Disematkan</span>@endif
                             @if ($item->event_date)<div class="muted" style="font-size:12px">Tanggal acara: {{ $item->event_date->format('d/m/Y') }}</div>@endif
                             <div class="muted" style="font-size:12px">{{ \Illuminate\Support\Str::limit($item->body, 100) }}</div>
+                            @if ($item->photo_path)
+                                <img src="{{ asset('storage/'.ltrim($item->photo_path, '/')) }}" alt="Foto {{ $item->title }}" style="display:block;width:120px;height:80px;margin-top:8px;border-radius:9px;object-fit:cover">
+                            @endif
                         </div>
                     @endforeach
                 </div>
@@ -63,7 +76,13 @@
                             <tr>
                                 <td style="white-space:normal">{{ $payment->bill?->description }}</td>
                                 <td>{{ $payment->bill?->due_date ? \Illuminate\Support\Carbon::parse($payment->bill->due_date)->format('d/m/Y') : '-' }}</td>
-                                <td class="negative" style="text-align:right;font-weight:650">Rp {{ number_format($payment->bill?->amount ?? 0, 0, ',', '.') }}</td>
+                                <td class="negative" style="text-align:right;font-weight:650">
+                                    @if ($payment->bill?->category === 'Sumbangan/Donasi')
+                                        Nominal bebas
+                                    @else
+                                        Rp {{ number_format($payment->bill?->amount ?? 0, 0, ',', '.') }}
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach</tbody>
                     </table></div>
@@ -92,12 +111,50 @@
         @if ($recentTransactions->isEmpty())
             <div class="empty">Belum ada transaksi yang dapat ditampilkan.</div>
         @else
-            <div class="table-wrap"><table>
-                <thead><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Jenis</th><th style="text-align:right">Jumlah</th></tr></thead>
-                <tbody>@foreach ($recentTransactions as $transaction)
-                    <tr><td>{{ $transaction->transaction_date->format('d/m/Y') }}</td><td>{{ $transaction->category }}</td><td>{{ $transaction->description }}</td><td><span class="badge badge-{{ $transaction->type }}">{{ $transaction->type === 'income' ? 'Pemasukan' : 'Pengeluaran' }}</span></td><td style="text-align:right;font-weight:650" class="{{ $transaction->type === 'income' ? 'positive' : 'negative' }}">Rp {{ number_format($transaction->amount, 0, ',', '.') }}</td></tr>
-                @endforeach</tbody>
-            </table></div>
+            <div id="resident-transaction-slider" aria-live="polite">
+                @foreach ($recentTransactions->chunk(8) as $slideIndex => $slide)
+                    <div class="transaction-slider" data-slide="{{ $slideIndex }}" @if ($slideIndex > 0) hidden @endif>
+                        <div class="table-wrap"><table>
+                            <thead><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Jenis</th><th>Bukti</th><th style="text-align:right">Jumlah</th></tr></thead>
+                            <tbody>@foreach ($slide as $transaction)
+                                <tr><td>{{ $transaction->transaction_date->format('d/m/Y') }}</td><td>{{ $transaction->category }}</td><td>{{ $transaction->description }}</td><td><span class="badge badge-{{ $transaction->type }}">{{ $transaction->type === 'income' ? 'Pemasukan' : 'Pengeluaran' }}</span></td><td>@if ($transaction->receipt_path)@php($receiptExtension = strtolower(pathinfo($transaction->receipt_path, PATHINFO_EXTENSION)))<button class="receipt-preview-trigger" type="button" data-receipt-preview data-receipt-url="{{ asset('storage/'.ltrim($transaction->receipt_path, '/')) }}" data-receipt-kind="{{ in_array($receiptExtension, ['jpg', 'jpeg', 'png'], true) ? 'image' : 'pdf' }}">Lihat bukti</button>@else - @endif</td><td style="text-align:right;font-weight:650" class="{{ $transaction->type === 'income' ? 'positive' : 'negative' }}">Rp {{ number_format($transaction->amount, 0, ',', '.') }}</td></tr>
+                            @endforeach</tbody>
+                        </table></div>
+                    </div>
+                @endforeach
+            </div>
+            @if ($recentTransactions->count() > 8)
+                <div class="transaction-slider-controls" aria-label="Navigasi aktivitas kas">
+                    <button class="transaction-slider-button" type="button" data-slider-prev aria-label="Halaman sebelumnya">← Sebelumnya</button>
+                    <button class="transaction-slider-button" type="button" data-slider-next aria-label="Halaman berikutnya">Berikutnya →</button>
+                </div>
+            @endif
         @endif
     </section>
+    @include('layouts._receipt-preview')
 @endsection
+
+@push('scripts')
+    <script>
+        (() => {
+            const slider = document.getElementById('resident-transaction-slider');
+            if (!slider) return;
+
+            const slides = [...slider.querySelectorAll('[data-slide]')];
+            const previous = document.querySelector('[data-slider-prev]');
+            const next = document.querySelector('[data-slider-next]');
+            let current = 0;
+
+            const showSlide = (index) => {
+                current = Math.max(0, Math.min(index, slides.length - 1));
+                slides.forEach((slide, slideIndex) => slide.hidden = slideIndex !== current);
+                if (previous) previous.disabled = current === 0;
+                if (next) next.disabled = current === slides.length - 1;
+            };
+
+            previous?.addEventListener('click', () => showSlide(current - 1));
+            next?.addEventListener('click', () => showSlide(current + 1));
+            showSlide(0);
+        })();
+    </script>
+@endpush

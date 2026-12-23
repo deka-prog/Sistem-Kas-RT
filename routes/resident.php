@@ -17,6 +17,7 @@ Route::middleware(['auth', 'resident'])->group(function () {
     Route::get('/saran', [FeedbackController::class, 'residentIndex'])->name('saran.index');
     Route::post('/saran', [FeedbackController::class, 'residentStore'])->name('saran.store');
 
-    Route::post('/pembayaran/{payment}/konfirmasi', [ResidentPaymentController::class, 'confirm'])->name('pembayaran.confirm');
+    Route::post('/pembayaran/{payment}/cash', [ResidentPaymentController::class, 'selectCash'])->name('pembayaran.cash');
+    Route::post('/pembayaran/{payment}/transfer', [ResidentPaymentController::class, 'submitTransfer'])->name('pembayaran.transfer');
     Route::get('/pembayaran/{payment}/invoice', [ResidentPaymentController::class, 'invoice'])->name('pembayaran.invoice');
 });

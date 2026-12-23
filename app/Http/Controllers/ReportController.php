@@ -17,6 +17,7 @@ class ReportController extends Controller
 
         $from = $validated['from'] ?? now()->startOfMonth()->toDateString();
         $to = $validated['to'] ?? now()->toDateString();
+        $reset = $request->boolean('reset');
 
         $opening = $this->balanceBefore($from);
         $income = $this->totalsByCategory('income', $from, $to);
@@ -25,6 +26,8 @@ class ReportController extends Controller
         return view('reports.cash-flow', [
             'from' => $from,
             'to' => $to,
+            'filterFrom' => $reset ? '' : $from,
+            'filterTo' => $reset ? '' : $to,
             'opening' => $opening,
             'income' => $income,
             'expense' => $expense,

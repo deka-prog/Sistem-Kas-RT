@@ -3,7 +3,7 @@
     <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">Dashboard</a>
     @if (auth()->user()->resident_id)
         <div class="nav-label">Transparansi</div>
-        <a class="nav-link {{ request()->routeIs('laporan.arus-kas') ? 'active' : '' }}" href="{{ route('laporan.arus-kas') }}">Laporan kas</a>
+        <a class="nav-link {{ request()->routeIs('laporan.arus-kas') ? 'active' : '' }}" href="{{ route('laporan.arus-kas') }}">Arus Kas</a>
         <a class="nav-link {{ request()->routeIs('pembayaran.*') ? 'active' : '' }}" href="{{ route('pembayaran.index') }}">Iuran &amp; Pembayaran</a>
         <div class="nav-label">Informasi</div>
         <a class="nav-link {{ request()->routeIs('info-rt.*') ? 'active' : '' }}" href="{{ route('info-rt.index') }}">Pengumuman RT</a>

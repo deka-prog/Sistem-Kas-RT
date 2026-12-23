@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\CashTransaction;
 use App\Models\BillPayment;
 use App\Models\BillPaymentAttempt;
+use App\Models\Due;
 use App\Models\Resident;
 use App\Models\ResidentBill;
 use App\Models\User;
@@ -19,6 +20,7 @@ class CashManagementTest extends TestCase
 
     public function test_dashboard_requires_login_and_displays_cash_totals(): void
     {
+        Storage::fake('public');
         $user = User::factory()->create(['role' => 'admin']);
         CashTransaction::create([
             'type' => 'income',
@@ -35,21 +37,34 @@ class CashManagementTest extends TestCase
             'amount' => 25000,
             'transaction_date' => now()->toDateString(),
             'created_by' => $user->id,
+            'receipt_path' => 'receipts/bukti-pengeluaran.jpg',
         ]);
+        Storage::disk('public')->put('receipts/bukti-pengeluaran.jpg', 'test');
 
         $this->get('/')->assertOk()
             ->assertSee('Kas lingkungan, transparan dan mudah dipantau')
             ->assertSee('Pemasukan')
             ->assertSee('Pengeluaran')
-            ->assertSee('Ekspor Excel seluruh transaksi')
+            ->assertSee('Ekspor Excel transaksi bulan ini')
             ->assertSee('Iuran')
             ->assertSee('Kebersihan')
             ->assertSee('Rp 100.000')
             ->assertSee('Rp 25.000')
-            ->assertDontSee('Kas bulanan')
-            ->assertDontSee('Alat kebersihan');
+            ->assertSee('Kas bulanan')
+            ->assertSee('Alat kebersihan')
+            ->assertSee('transaction-receipt-image', false)
+            ->assertSee('/storage/receipts/bukti-pengeluaran.jpg', false)
+            ->assertSee('alt="Bukti transaksi Kebersihan"', false)
+            ->assertSee('data-receipt-preview', false)
+            ->assertSee('data-receipt-kind="image"', false)
+            ->assertSee('<strong>Bukti</strong>', false)
+            ->assertDontSee('Pratinjau bukti transaksi')
+            ->assertDontSee('target="_blank"', false);
         $this->actingAs($user)->get('/')->assertOk()
             ->assertSee('Dashboard')
+            ->assertSee('Lihat bukti')
+            ->assertSee('data-receipt-preview', false)
+            ->assertDontSee('target="_blank"', false)
             ->assertSee('>Dashboard</a>', false)
             ->assertDontSee('>Akun saya</a>', false)
             ->assertSee('>Transaksi</a>', false)
@@ -57,6 +72,11 @@ class CashManagementTest extends TestCase
             ->assertSee('Rp 75.000')
             ->assertSee('Rp 100.000')
             ->assertSee('Rp 25.000');
+        $warga = User::factory()->create(['role' => 'warga']);
+        $this->actingAs($warga)->get('/')->assertOk()
+            ->assertSee('Lihat bukti')
+            ->assertSee('data-receipt-preview', false)
+            ->assertDontSee('target="_blank"', false);
     }
 
     public function test_admin_and_resident_logout_redirect_to_the_public_homepage(): void
@@ -111,6 +131,58 @@ class CashManagementTest extends TestCase
             ->assertDontSee('Pemasukan bulan lalu');
     }
 
+    public function test_public_dashboard_slides_all_current_month_transactions_in_groups_of_eight(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        foreach (range(1, 9) as $number) {
+            CashTransaction::create([
+                'type' => 'income',
+                'category' => 'Kategori '.$number,
+                'description' => 'Transaksi '.$number,
+                'amount' => $number * 1000,
+                'transaction_date' => now()->startOfMonth()->addDays($number - 1)->toDateString(),
+                'created_by' => $admin->id,
+            ]);
+        }
+        CashTransaction::create([
+            'type' => 'income',
+            'category' => 'Kategori bulan lalu',
+            'description' => 'Transaksi bulan lalu',
+            'amount' => 1000,
+            'transaction_date' => now()->subMonthNoOverflow()->toDateString(),
+            'created_by' => $admin->id,
+        ]);
+
+        $this->get(route('dashboard'))->assertOk()
+            ->assertSee('Kategori 1')
+            ->assertSee('Kategori 9')
+            ->assertSee('data-slide="1"', false)
+            ->assertSee('data-slider-prev', false)
+            ->assertSee('data-slider-next', false)
+            ->assertDontSee('data-slide-index', false)
+            ->assertDontSee('Kategori bulan lalu');
+
+        $this->actingAs($admin)->get(route('dashboard'))->assertOk()
+            ->assertSee('Kategori 1')
+            ->assertSee('Kategori 9')
+            ->assertSee('data-slide="1"', false)
+            ->assertSee('data-slider-prev', false)
+            ->assertSee('data-slider-next', false)
+            ->assertDontSee('data-slide-index', false)
+            ->assertDontSee('Kategori bulan lalu');
+
+        $warga = User::factory()->create(['role' => 'warga']);
+        $this->actingAs($warga)->get(route('dashboard'))->assertOk()
+            ->assertSee('Kategori 1')
+            ->assertSee('Kategori 9')
+            ->assertSee('data-slide="1"', false)
+            ->assertSee('data-slider-prev', false)
+            ->assertSee('data-slider-next', false)
+            ->assertDontSee('data-slide-index', false)
+            ->assertDontSee('Kategori bulan lalu');
+    }
+
     public function test_admin_creates_one_two_day_bill_for_each_active_resident_from_transaction_form(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -136,6 +208,7 @@ class CashManagementTest extends TestCase
             'category' => 'Iuran bulanan',
             'description' => 'Iuran November',
             'amount' => '50.000',
+            'due_type' => 'one_time',
         ])->assertRedirect(route('transaksi.index'));
 
         $bill = ResidentBill::query()->latest('id')->firstOrFail();
@@ -148,6 +221,135 @@ class CashManagementTest extends TestCase
             'status' => 'pending',
         ]);
         $this->assertDatabaseCount('cash_transactions', 0);
+    }
+
+    public function test_special_categories_are_forced_to_one_time_bills(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        Resident::create([
+            'name' => 'Warga Kegiatan',
+            'address' => 'Jl. Melati',
+            'status' => 'active',
+        ]);
+
+        foreach (['Kegiatan RT', 'Sumbangan/Donasi', 'Perbaikan'] as $category) {
+            $this->actingAs($admin)->post(route('transaksi.store'), [
+                'type' => 'income',
+                'category' => $category,
+                'description' => 'Tagihan '.$category,
+                'amount' => $category === 'Sumbangan/Donasi' ? null : '25.000',
+                'due_type' => 'monthly',
+            ])->assertRedirect(route('transaksi.index'));
+
+            $due = Due::query()->where('description', 'Tagihan '.$category)->firstOrFail();
+            $this->assertSame('one_time', $due->type);
+            $this->assertSame($category === 'Sumbangan/Donasi' ? 0 : 25000, $due->amount);
+        }
+    }
+
+    public function test_monthly_iuran_keeps_monthly_due_type(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)->post(route('transaksi.store'), [
+            'type' => 'income',
+            'category' => 'Iuran bulanan',
+            'description' => 'Iuran bulanan',
+            'amount' => '50.000',
+            'due_type' => 'monthly',
+        ])->assertRedirect(route('transaksi.index'));
+
+        $due = Due::query()->where('description', 'Iuran bulanan')->firstOrFail();
+        $this->assertSame('monthly', $due->type);
+        $this->assertSame(50000, $due->amount);
+    }
+
+    public function test_donation_bill_uses_flexible_amount_for_each_resident(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $resident = Resident::create([
+            'name' => 'Warga Donatur',
+            'address' => 'Jl. Melati',
+            'status' => 'active',
+        ]);
+        $user = User::factory()->create(['resident_id' => $resident->id]);
+
+        $this->actingAs($admin)->post(route('transaksi.store'), [
+            'type' => 'income',
+            'category' => 'Sumbangan/Donasi',
+            'description' => 'Donasi pembangunan',
+            'due_type' => 'one_time',
+        ])->assertRedirect(route('transaksi.index'));
+
+        $bill = ResidentBill::query()->latest('id')->firstOrFail();
+        $payment = BillPayment::query()->where('resident_bill_id', $bill->id)->firstOrFail();
+        $this->assertSame(0, $bill->amount);
+
+        $this->actingAs($user)->get(route('pembayaran.index'))->assertOk()
+            ->assertSee('Nominal bebas')
+            ->assertSee('Konfirmasi pembayaran')
+            ->assertSee('Metode pembayaran')
+            ->assertSee('data-payment-due')
+            ->assertSee('Nominal yang harus dibayar')
+            ->assertSee('Uang tidak cukup. Nominal yang harus dibayar tepat')
+            ->assertSee('Nominal melebihi tagihan. Nominal yang harus dibayar tepat')
+            ->assertSee('Transfer')
+            ->assertSee('Cash');
+
+        $this->actingAs($user)->post(route('pembayaran.cash', $payment), [
+            'amount' => '75.000',
+            'confirmation_id' => '0bf31af6-31dc-4b16-9bd8-4ab011bd473a',
+        ])->assertRedirect(route('pembayaran.index'));
+        $this->actingAs($admin)->get(route('konfirmasi-pembayaran.index'))->assertOk()
+            ->assertSee('Rp 75.000')
+            ->assertSee('data-amount="75000"', false);
+        $this->actingAs($admin)->post(route('konfirmasi-pembayaran.confirm', $payment), [
+            'amount' => '75.000',
+            'confirmation_id' => '8d8b7dd1-bf59-4a40-9088-5f5c2cad92dd',
+        ])->assertRedirect(route('konfirmasi-pembayaran.index'));
+
+        $payment->refresh();
+        $this->assertSame('paid', $payment->status);
+        $this->assertDatabaseHas('cash_transactions', [
+            'type' => 'income',
+            'category' => 'Sumbangan/Donasi',
+            'amount' => 75000,
+        ]);
+    }
+
+    public function test_cash_mismatch_shows_specific_message_without_creating_pending_payment(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $resident = Resident::create([
+            'name' => 'Warga Cash',
+            'address' => 'Jl. Melati',
+            'status' => 'active',
+        ]);
+        $user = User::factory()->create(['resident_id' => $resident->id]);
+        $bill = ResidentBill::create([
+            'category' => 'Iuran bulanan',
+            'description' => 'Iuran cash',
+            'amount' => 20000,
+            'due_date' => now()->addDays(2)->toDateString(),
+            'created_by' => $admin->id,
+        ]);
+        $payment = BillPayment::create([
+            'resident_bill_id' => $bill->id,
+            'resident_id' => $resident->id,
+            'user_id' => $user->id,
+            'resident_name' => $resident->name,
+        ]);
+
+        $this->actingAs($user)->post(route('pembayaran.cash', $payment), [
+            'amount' => '10.000',
+            'confirmation_id' => '5ac42e10-b801-4f63-86dc-abb8fa1ab882',
+        ])->assertRedirect(route('pembayaran.index'))
+            ->assertSessionHas('payment_cash_error', 'Uang tidak cukup. Nominal yang harus dibayar tepat Rp 20.000.');
+
+        $this->assertDatabaseCount('bill_payment_attempts', 0);
+        $this->get(route('pembayaran.index'))->assertOk()
+            ->assertSee('Uang tidak cukup. Nominal yang harus dibayar tepat Rp 20.000.')
+            ->assertDontSee('Periksa kembali data yang dimasukkan.');
     }
 
     public function test_manual_confirmation_adds_income_once_and_user_can_download_invoice_and_excel(): void
@@ -163,7 +365,7 @@ class CashManagementTest extends TestCase
             'description' => 'Iuran November',
             'amount' => 50000,
             'due_date' => now()->addDays(2)->toDateString(),
-            'created_by' => User::factory()->create(['role' => 'admin'])->id,
+            'created_by' => ($admin = User::factory()->create(['role' => 'admin']))->id,
         ]);
         $payment = BillPayment::create([
             'resident_bill_id' => $bill->id,
@@ -176,19 +378,23 @@ class CashManagementTest extends TestCase
             'amount' => '50.000',
             'confirmation_id' => '7f1bc233-dde4-4f4b-8a4c-9f8cf0957948',
         ];
-        $this->actingAs($user)->post(route('pembayaran.confirm', $payment), $confirmation)
-            ->assertRedirect(route('pembayaran.index'))
-            ->assertSessionHas('success', 'Pembayaran berhasil dikonfirmasi dan langsung dicatat sebagai pemasukan kas.');
+        $this->actingAs($user)->post(route('pembayaran.cash', $payment), [
+            'amount' => '50.000',
+            'confirmation_id' => '064e0358-cbe3-48fd-9473-43572f55e4d4',
+        ])->assertRedirect(route('pembayaran.index'));
+        $this->actingAs($admin)->post(route('konfirmasi-pembayaran.confirm', $payment), $confirmation)
+            ->assertRedirect(route('konfirmasi-pembayaran.index'))
+            ->assertSessionHas('success', 'Pembayaran berhasil dikonfirmasi dan dicatat sebagai pemasukan kas.');
         $attempt = BillPaymentAttempt::query()->firstOrFail();
         $this->assertSame('settlement', $attempt->status);
         $this->assertSame(50000, $attempt->amount);
-        $this->post(route('pembayaran.confirm', $payment), $confirmation)
+        $this->post(route('konfirmasi-pembayaran.confirm', $payment), $confirmation)
             ->assertSessionHas('success', 'Konfirmasi pembayaran ini sudah pernah dicatat.');
 
         $payment->refresh();
         $this->assertSame('paid', $payment->status);
         $this->assertNull($payment->gateway_transaction_id);
-        $this->assertSame('Konfirmasi manual', $payment->payment_type);
+        $this->assertSame('Cash', $payment->payment_type);
         $this->assertDatabaseCount('cash_transactions', 1);
         $this->assertDatabaseHas('cash_transactions', [
             'id' => $payment->cash_transaction_id,
@@ -215,14 +421,13 @@ class CashManagementTest extends TestCase
 
         $admin = User::query()->findOrFail($bill->created_by);
         $this->actingAs($admin)->get(route('warga.index'))->assertOk()
-            ->assertSee('Iuran November')
+            ->assertDontSee('Iuran November')
             ->assertSee('Warga Pembayar')
             ->assertDontSee('Riwayat')
-            ->assertSee('Lunas')
+            ->assertDontSee('Lunas')
             ->assertDontSee('Hapus');
 
-        $this->delete(route('warga.destroy', $resident))->assertRedirect(route('warga.index'));
-        $this->assertDatabaseHas('residents', ['id' => $resident->id]);
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('warga.destroy'));
     }
 
     public function test_admin_and_resident_exports_contain_the_same_confirmed_payments(): void
@@ -301,7 +506,7 @@ class CashManagementTest extends TestCase
         ]);
 
         $this->actingAs($admin)->get(route('warga.index'))->assertOk()
-            ->assertSee('Ekspor Excel pembayaran warga')
+            ->assertDontSee('Ekspor Excel pembayaran warga')
             ->assertDontSee('Hapus tagihan');
         $this->assertFalse(\Illuminate\Support\Facades\Route::has('transaksi.bill.destroy'));
         $adminExcel = $this->get(route('warga.pembayaran.export'))->assertOk()
@@ -371,31 +576,34 @@ class CashManagementTest extends TestCase
 
         $this->actingAs($user)->get(route('pembayaran.index'))->assertOk()
             ->assertSee('Transaksi saya')
-            ->assertSee('Nominal yang harus dibayar')
-            ->assertSee('Saya sudah membayar')
-            ->assertSee('Uang yang kurang atau nominal yang berlebih')
+            ->assertSee('Transfer')
+            ->assertSee('Cash')
             ->assertDontSee('MIDTRANS_SERVER_KEY')
             ->assertDontSee('Bayar melalui Midtrans')
             ->assertSee('Peringatan muncul segera setelah tagihan dibuat');
-        $this->post(route('pembayaran.confirm', $payment), [
+        $this->actingAs($user)->post(route('pembayaran.cash', $payment), [
+            'amount' => '6.000',
+            'confirmation_id' => 'fa79b459-4892-4cf1-a41d-e5e10138b7a1',
+        ])->assertRedirect(route('pembayaran.index'));
+        $this->actingAs($admin)->post(route('konfirmasi-pembayaran.confirm', $payment), [
             'amount' => 15000,
             'confirmation_id' => '95b341e5-2ecc-4c77-9b83-c2310f379fe3',
         ])
             ->assertSessionHasErrors([
-                'amount' => 'Nominal melebihi tagihan. Nominal yang harus dibayar tepat Rp 6.000.',
+                'amount' => 'Nominal harus tepat Rp 6.000.',
             ]);
-        $this->post(route('pembayaran.confirm', $payment), [
+        $this->post(route('konfirmasi-pembayaran.confirm', $payment), [
             'amount' => 4000,
             'confirmation_id' => '08ca4a7c-5f6e-4e8d-92be-8c51952bf167',
         ])->assertSessionHasErrors([
-            'amount' => 'Uang tidak cukup. Nominal yang harus dibayar tepat Rp 6.000.',
+            'amount' => 'Nominal harus tepat Rp 6.000.',
         ]);
-        $this->assertDatabaseCount('bill_payment_attempts', 1);
+        $this->assertDatabaseCount('bill_payment_attempts', 2);
         $this->assertDatabaseCount('cash_transactions', 1);
 
         $payment->refresh();
         $this->assertSame('pending', $payment->status);
-        $this->get(route('akun.edit'))->assertOk()
+        $this->actingAs($user)->get(route('akun.edit'))->assertOk()
             ->assertSee('Peringatan muncul segera setelah tagihan dibuat');
         $this->get(route('pembayaran.index'))->assertOk()
             ->assertSee('Dibayar sebagian')
@@ -405,13 +613,13 @@ class CashManagementTest extends TestCase
             'amount' => 6000,
             'confirmation_id' => '6f53774d-46bc-414f-b284-526914df170e',
         ];
-        $this->post(route('pembayaran.confirm', $payment), $finalConfirmation)
-            ->assertRedirect(route('pembayaran.index'))
-            ->assertSessionHas('success', 'Pembayaran berhasil dikonfirmasi dan langsung dicatat sebagai pemasukan kas.');
+        $this->actingAs($admin)->post(route('konfirmasi-pembayaran.confirm', $payment), $finalConfirmation)
+            ->assertRedirect(route('konfirmasi-pembayaran.index'))
+            ->assertSessionHas('success', 'Pembayaran berhasil dikonfirmasi dan dicatat sebagai pemasukan kas.');
         $finalAttempt = BillPaymentAttempt::query()->latest('id')->firstOrFail();
         $this->assertSame(6000, $finalAttempt->amount);
         $this->assertSame('settlement', $finalAttempt->status);
-        $this->post(route('pembayaran.confirm', $payment), $finalConfirmation)
+        $this->post(route('konfirmasi-pembayaran.confirm', $payment), $finalConfirmation)
             ->assertSessionHas('success', 'Konfirmasi pembayaran ini sudah pernah dicatat.');
 
         $payment->refresh();
@@ -495,12 +703,13 @@ class CashManagementTest extends TestCase
             ->assertSee(route('pembayaran.index'));
         $this->get(route('pembayaran.index'))->assertOk()
             ->assertSee('Belum bayar')
-            ->assertSee('Konfirmasi pembayaran');
+            ->assertSee('Transfer')
+            ->assertSee('Cash');
 
         $admin = User::factory()->create(['role' => 'admin']);
         $this->actingAs($admin)->get(route('warga.index'))->assertOk()
-            ->assertSee('Iuran jatuh tempo')
-            ->assertSee('Belum bayar');
+            ->assertDontSee('Iuran jatuh tempo')
+            ->assertDontSee('Belum bayar');
     }
 
     public function test_resident_cannot_open_another_residents_invoice_or_confirm_payment(): void
@@ -534,23 +743,16 @@ class CashManagementTest extends TestCase
         ]);
 
         $this->actingAs($otherUser)->get(route('pembayaran.invoice', $payment))->assertNotFound();
-        $this->post(route('pembayaran.confirm', $payment), [
-            'amount' => 1000,
-            'confirmation_id' => 'f9c4d2ec-267b-4dd1-9caf-78310c437b62',
-        ])->assertNotFound();
+        $this->post(route('pembayaran.cash', $payment))->assertNotFound();
         $this->assertFalse(\Illuminate\Support\Facades\Route::has('pembayaran.checkout'));
         $this->get(route('pembayaran.index'))->assertOk()
             ->assertDontSee('Tagihan privat');
     }
 
-    public function test_admin_can_create_a_transaction_for_a_resident(): void
+    public function test_admin_can_create_an_expense_transaction_without_a_resident(): void
     {
+        Storage::fake('public');
         $user = User::factory()->create(['role' => 'admin']);
-        $resident = Resident::create([
-            'name' => 'Budi Santoso',
-            'address' => 'Jl. Melati',
-            'status' => 'active',
-        ]);
 
         $this->actingAs($user)->post(route('transaksi.store'), [
             'type' => 'expense',
@@ -558,15 +760,22 @@ class CashManagementTest extends TestCase
             'description' => 'Biaya perbaikan',
             'amount' => 50000,
             'transaction_date' => now()->toDateString(),
-            'resident_id' => $resident->id,
+            'receipt' => UploadedFile::fake()->image('bukti-pengeluaran.jpg'),
         ])->assertRedirect(route('transaksi.index'));
 
         $this->assertDatabaseHas('cash_transactions', [
-            'resident_id' => $resident->id,
+            'resident_id' => null,
             'created_by' => $user->id,
             'amount' => 50000,
             'type' => 'expense',
         ]);
+        $expense = CashTransaction::query()->where('description', 'Biaya perbaikan')->firstOrFail();
+        Storage::disk('public')->assertExists($expense->receipt_path);
+        $this->actingAs($user)->get(route('transaksi.index'))->assertOk()
+            ->assertSee('Lihat bukti')
+            ->assertSee(asset('storage/'.ltrim($expense->receipt_path, '/')), false)
+            ->assertSee('data-receipt-preview', false)
+            ->assertDontSee('target="_blank"', false);
     }
 
     public function test_admin_can_record_monthly_dues_for_all_residents(): void
@@ -580,11 +789,12 @@ class CashManagementTest extends TestCase
             'category' => 'Iuran bulanan',
             'description' => 'Iuran bulanan warga',
             'amount' => 100000,
+            'due_type' => 'monthly',
         ])->assertRedirect(route('transaksi.index'));
 
         $this->assertDatabaseHas('resident_bills', [
             'category' => 'Iuran bulanan',
-            'description' => 'Iuran bulanan warga',
+            'description' => 'Iuran bulanan warga - '.now()->locale('id')->translatedFormat('F Y'),
             'amount' => 100000,
             'created_by' => $admin->id,
         ]);
@@ -784,6 +994,31 @@ class CashManagementTest extends TestCase
             ->assertDontSee('onsubmit=');
     }
 
+    public function test_admin_transaction_list_uses_slider_in_groups_of_eight(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        foreach (range(1, 9) as $number) {
+            CashTransaction::create([
+                'type' => 'income',
+                'category' => 'Iuran',
+                'description' => 'Transaksi daftar '.$number,
+                'amount' => $number * 1000,
+                'transaction_date' => now()->startOfMonth()->addDays($number - 1)->toDateString(),
+                'created_by' => $admin->id,
+            ]);
+        }
+
+        $this->actingAs($admin)->get(route('transaksi.index'))->assertOk()
+            ->assertSee('Transaksi daftar 1')
+            ->assertSee('Transaksi daftar 9')
+            ->assertSee('data-slide="1"', false)
+            ->assertSee('data-slider-prev', false)
+            ->assertSee('data-slider-next', false)
+            ->assertDontSee('data-slide-index', false)
+            ->assertDontSee('aria-label="Pagination Navigation"', false);
+    }
+
     public function test_admin_can_export_all_transactions_across_months_as_excel(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -814,7 +1049,7 @@ class CashManagementTest extends TestCase
         $this->assertTrue((new \DOMDocument())->loadXML($excel));
     }
 
-    public function test_public_can_export_all_cash_transactions_without_personal_details(): void
+    public function test_public_can_export_current_month_cash_transactions_without_personal_details(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         CashTransaction::create([
@@ -836,13 +1071,13 @@ class CashManagementTest extends TestCase
 
         $response = $this->get(route('laporan.transaksi.export'));
 
-        $response->assertOk()->assertDownload('transaksi-kas-rt-keseluruhan.xls');
+        $response->assertOk()->assertDownload('transaksi-kas-rt-bulan-ini.xls');
         $excel = $response->streamedContent();
         $this->assertStringContainsString('Pemasukan', $excel);
-        $this->assertStringContainsString('Pengeluaran', $excel);
-        $this->assertStringContainsString('Perbaikan', $excel);
+        $this->assertStringNotContainsString('Pengeluaran', $excel);
+        $this->assertStringNotContainsString('Perbaikan', $excel);
         $this->assertStringContainsString('50000', $excel);
-        $this->assertStringContainsString('20000', $excel);
+        $this->assertStringNotContainsString('20000', $excel);
         $this->assertStringNotContainsString('Nama Warga', $excel);
         $this->assertStringNotContainsString('Pengeluaran bulan lalu', $excel);
         $this->assertTrue((new \DOMDocument())->loadXML($excel));
@@ -930,12 +1165,23 @@ class CashManagementTest extends TestCase
             ->assertSee('Kegiatan RT')
             ->assertSee('Sumbangan/Donasi')
             ->assertSee('Perbaikan')
+            ->assertSee('Tipe Iuran')
+            ->assertSee('Bulanan')
+            ->assertSee('Sekali bayar')
             ->assertSee('value="income"', false)
             ->assertSee('value="Pemasukan — tagihan warga" readonly', false)
             ->assertDontSee('<select id="entry-type"', false)
-            ->assertSee('Warga Nonaktif')
+            ->assertSee('data-entry-due-type')
+            ->assertSee('data-one-time="true"', false)
+            ->assertSee('value="Sekali bayar"', false)
+            ->assertSee('dueTypeField?.replaceWith(staticField)', false)
+            ->assertSee('name="description"', false)
+            ->assertSee('Keterangan *')
+            ->assertDontSee('Warga Nonaktif')
+            ->assertSee('data-entry-flexible-note')
+            ->assertSee('Warga menentukan nominal sendiri untuk Sumbangan/Donasi.')
             ->assertSee('Buat tagihan untuk semua warga')
-            ->assertSee('2 hari')
+            ->assertSee('jatuh tempo 2 hari')
             ->assertDontSee('Tagihan ke semua warga')
             ->assertDontSee('Iuran kebersihan')
             ->assertDontSee('Iuran keamanan')
@@ -949,6 +1195,10 @@ class CashManagementTest extends TestCase
             ->assertSee('value="expense"', false)
             ->assertSee('value="Pengeluaran kas" readonly', false)
             ->assertDontSee('<select id="entry-type"', false)
+            ->assertDontSee('Warga terkait')
+            ->assertDontSee('name="resident_id"', false)
+            ->assertSee('name="receipt" type="file"', false)
+            ->assertSee('accept=".jpg,.jpeg,.png,.pdf"', false)
             ->assertDontSee('<option value="Iuran bulanan"', false)
             ->assertSee('<option value="Kegiatan RT"', false);
     }
@@ -1030,15 +1280,35 @@ class CashManagementTest extends TestCase
             'profile_photo_path' => 'profile-photos/warga.png',
         ]);
         Storage::disk('public')->put($user->profile_photo_path, 'test image');
+        Resident::create([
+            'name' => 'Warga Nonaktif',
+            'address' => 'Jl. Kenanga',
+            'status' => 'inactive',
+        ]);
 
         $this->actingAs($admin)->get(route('warga.index'))->assertOk()
             ->assertSee('Warga')
             ->assertSee('warga@example.test')
             ->assertSee(Storage::disk('public')->url($user->profile_photo_path))
-            ->assertSee('Hapus data warga?')
-            ->assertSee('Ya, hapus data')
+            ->assertSee('name="status"', false)
+            ->assertSee('value="active"', false)
+            ->assertSee('value="inactive"', false)
+            ->assertSee('Ubah')
+            ->assertDontSee('Ekspor Excel pembayaran warga')
+            ->assertDontSee('Tagihan terbaru')
+            ->assertDontSee('Status pembayaran')
+            ->assertDontSee('Hapus')
+            ->assertDontSee('Search:', false)
+            ->assertDontSee('residents-table_wrapper', false)
             ->assertDontSee('onsubmit=')
             ->assertDontSee('Tambah warga');
+
+        $this->get(route('warga.index', ['status' => 'active']))->assertOk()
+            ->assertSee('Warga Terdaftar')
+            ->assertDontSee('Warga Nonaktif');
+        $this->get(route('warga.index', ['status' => 'inactive']))->assertOk()
+            ->assertSee('Warga Nonaktif')
+            ->assertDontSee('Warga Terdaftar');
     }
 
     public function test_database_seeder_creates_only_admin_without_demo_data(): void

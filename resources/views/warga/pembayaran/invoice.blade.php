@@ -30,7 +30,7 @@
                 </tr>
                 <tr>
                     <th>Jumlah</th>
-                    <td class="amount">Rp {{ number_format((int) $payment->bill?->amount, 0, ',', '.') }}</td>
+                    <td class="amount">Rp {{ number_format((int) ($payment->cashTransaction?->amount ?? $payment->bill?->amount ?? 0), 0, ',', '.') }}</td>
                 </tr>
                 <tr>
                     <th>Status</th>

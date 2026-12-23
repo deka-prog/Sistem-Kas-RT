@@ -32,7 +32,14 @@ class ExpensePagesTest extends TestCase
         $this->actingAs($admin)->get(route('pengeluaran.index'))
             ->assertOk()
             ->assertSee('Pengeluaran Kas')
+            ->assertSee('>Pengeluaran Kas</a>', false)
             ->assertSee('>Transaksi</a>', false)
+            ->assertDontSee('Warga terkait')
+            ->assertDontSee('Anggaran')
+            ->assertDontSee('Ekspor Excel')
+            ->assertDontSee('Catat pengeluaran')
+            ->assertDontSee('Rincian per kategori')
+            ->assertDontSee('name="category"', false)
             ->assertDontSee('>Pengeluaran</a>', false);
         $this->actingAs($admin)->get(route('pengeluaran.create'))
             ->assertOk()
@@ -79,6 +86,53 @@ class ExpensePagesTest extends TestCase
             ->assertSee('Rp 165.000');
     }
 
+    public function test_expense_history_receipt_uses_preview_like_transactions(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        CashTransaction::create([
+            'type' => 'expense',
+            'category' => 'Perbaikan',
+            'description' => 'Perbaikan jalan',
+            'amount' => 50000,
+            'transaction_date' => now()->toDateString(),
+            'created_by' => $admin->id,
+            'receipt_path' => 'receipts/bukti-perbaikan.jpg',
+        ]);
+
+        $this->actingAs($admin)->get(route('pengeluaran.index'))->assertOk()
+            ->assertSee('>Bukti</th>', false)
+            ->assertDontSee('>Nota</th>', false)
+            ->assertSee('data-receipt-preview', false)
+            ->assertSee('data-receipt-kind="image"', false)
+            ->assertDontSee('target="_blank"', false);
+    }
+
+    public function test_expense_history_uses_slider_in_groups_of_eight(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        foreach (range(1, 9) as $number) {
+            CashTransaction::create([
+                'type' => 'expense',
+                'category' => 'Kebersihan',
+                'description' => 'Pengeluaran riwayat '.$number,
+                'amount' => $number * 1000,
+                'transaction_date' => now()->startOfMonth()->addDays($number - 1)->toDateString(),
+                'created_by' => $admin->id,
+            ]);
+        }
+
+        $this->actingAs($admin)->get(route('pengeluaran.index'))->assertOk()
+            ->assertSee('Pengeluaran riwayat 1')
+            ->assertSee('Pengeluaran riwayat 9')
+            ->assertSee('data-slide="1"', false)
+            ->assertSee('data-slider-prev', false)
+            ->assertSee('data-slider-next', false)
+            ->assertDontSee('data-slide-index', false)
+            ->assertDontSee('aria-label="Pagination Navigation"', false)
+            ->assertDontSee('Warga terkait');
+    }
+
     public function test_expense_validation_rejects_bad_input(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -93,7 +147,7 @@ class ExpensePagesTest extends TestCase
         $this->assertDatabaseCount('cash_transactions', 0);
     }
 
-    public function test_expense_filter_by_category_and_date(): void
+    public function test_expense_filter_by_date(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         CashTransaction::create([
@@ -109,11 +163,14 @@ class ExpensePagesTest extends TestCase
             'category' => 'Perbaikan',
             'description' => 'Servis pompa',
             'amount' => 50000,
-            'transaction_date' => now()->toDateString(),
+            'transaction_date' => now()->subMonthNoOverflow()->toDateString(),
             'created_by' => $admin->id,
         ]);
 
-        $this->actingAs($admin)->get(route('pengeluaran.index', ['category' => 'Keamanan']))
+        $this->actingAs($admin)->get(route('pengeluaran.index', [
+            'from' => now()->startOfMonth()->toDateString(),
+            'to' => now()->toDateString(),
+        ]))
             ->assertOk()
             ->assertSee('Gaji satpam')
             ->assertDontSee('Servis pompa');
@@ -157,7 +214,7 @@ class ExpensePagesTest extends TestCase
 
         $this->actingAs($user)->get(route('pengeluaran-rt.index'))
             ->assertOk()
-            ->assertSeeInOrder(['>Laporan kas</a>', '>Iuran &amp; Pembayaran</a>'], false)
+            ->assertSeeInOrder(['>Arus Kas</a>', '>Iuran &amp; Pembayaran</a>'], false)
             ->assertSee('Pengeluaran RT')
             ->assertSee('Santunan warga sakit')
             ->assertSee('Rp 75.000')

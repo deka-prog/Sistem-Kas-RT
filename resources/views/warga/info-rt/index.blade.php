@@ -39,6 +39,9 @@
                         </div>
                         <h3 style="margin:0 0 6px;font-size:16px">{{ $item->title }}</h3>
                         <div class="muted" style="white-space:pre-line">{{ $item->body }}</div>
+                        @if ($item->photo_path)
+                            <img src="{{ asset('storage/'.ltrim($item->photo_path, '/')) }}" alt="Foto {{ $item->title }}" style="display:block;width:min(100%,520px);max-height:360px;margin-top:12px;border-radius:12px;object-fit:cover">
+                        @endif
                     </article>
                 @endforeach
             </div>

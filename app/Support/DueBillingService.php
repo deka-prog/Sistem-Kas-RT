@@ -42,27 +42,35 @@ class DueBillingService
 
     private function syncDueForResidents(Due $due, iterable $residents): void
     {
-        $period = $due->type === 'monthly' ? now()->format('Y-m') : 'once';
+        $isOneTime = $due->isOneTimeCategory() || $due->type === 'one_time';
+        $period = ! $isOneTime ? now()->format('Y-m') : 'once';
         $creatorId = $due->created_by ?? User::query()->where('role', 'admin')->value('id');
 
         if ($creatorId === null) {
             throw new RuntimeException('Tidak ada akun admin untuk mencatat pembuat tagihan iuran.');
         }
 
-        $periodDate = $due->type === 'monthly'
+        $periodDate = ! $isOneTime
             ? Carbon::createFromFormat('Y-m', $period)
             : null;
-        $description = $due->name.($periodDate ? ' - '.$periodDate->locale('id')->translatedFormat('F Y') : '');
+        $description = ($due->description ?: $due->name).($periodDate ? ' - '.$periodDate->locale('id')->translatedFormat('F Y') : '');
         $bill = ResidentBill::query()->firstOrCreate(
             ['due_id' => $due->id, 'billing_period' => $period],
             [
-                'category' => $due->type === 'monthly' ? 'Iuran bulanan' : 'Iuran sekali bayar',
+                'category' => $due->category ?: ($due->type === 'monthly' ? 'Iuran bulanan' : 'Iuran sekali bayar'),
                 'description' => $description,
                 'amount' => $due->amount,
                 'due_date' => $periodDate?->endOfMonth()->toDateString() ?? today()->addDays(2)->toDateString(),
                 'created_by' => $creatorId,
             ],
         );
+        $bill->update([
+            'category' => $due->category ?: ($due->type === 'monthly' ? 'Iuran bulanan' : 'Iuran sekali bayar'),
+            'description' => $description,
+            'amount' => $due->amount,
+            'due_date' => $periodDate?->endOfMonth()->toDateString() ?? today()->addDays(2)->toDateString(),
+            'created_by' => $creatorId,
+        ]);
 
         foreach ($residents as $resident) {
             $payment = $bill->payments()->firstOrCreate(

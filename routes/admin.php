@@ -5,10 +5,10 @@ use App\Http\Controllers\Admin\AdminPaymentExportController;
 use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\ArrearsController;
 use App\Http\Controllers\Admin\BillListController;
-use App\Http\Controllers\Admin\BudgetController;
 use App\Http\Controllers\Admin\DueController;
 use App\Http\Controllers\Admin\ExpenseController;
 use App\Http\Controllers\Admin\IncomeController;
+use App\Http\Controllers\Admin\PaymentConfirmationController;
 use App\Http\Controllers\Admin\RegistrationApprovalController;
 use App\Http\Controllers\Admin\ResidentController;
 use App\Http\Controllers\Admin\TransactionController;
@@ -21,7 +21,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::get('/warga/pembayaran/ekspor', AdminPaymentExportController::class)->name('warga.pembayaran.export');
     Route::resource('warga', ResidentController::class)
         ->parameters(['warga' => 'resident'])
-        ->except('show');
+        ->except(['show', 'destroy']);
 
     Route::get('/transaksi', [TransactionController::class, 'index'])->name('transaksi.index');
     Route::get('/transaksi/create', [TransactionController::class, 'create'])->name('transaksi.create');
@@ -36,8 +36,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::put('/pengeluaran/{expense}', [ExpenseController::class, 'update'])->name('pengeluaran.update');
     Route::delete('/pengeluaran/{expense}', [ExpenseController::class, 'destroy'])->name('pengeluaran.destroy');
 
-    Route::get('/anggaran', [BudgetController::class, 'index'])->name('anggaran.index');
-    Route::put('/anggaran', [BudgetController::class, 'update'])->name('anggaran.update');
+    Route::get('/konfirmasi-pembayaran', [PaymentConfirmationController::class, 'index'])->name('konfirmasi-pembayaran.index');
+    Route::post('/konfirmasi-pembayaran/{payment}', [PaymentConfirmationController::class, 'confirm'])->name('konfirmasi-pembayaran.confirm');
+    Route::post('/konfirmasi-pembayaran/{payment}/tolak', [PaymentConfirmationController::class, 'reject'])->name('konfirmasi-pembayaran.reject');
 
     Route::get('/pemasukan', [IncomeController::class, 'index'])->name('pemasukan.index');
     Route::get('/pemasukan/create', [IncomeController::class, 'create'])->name('pemasukan.create');
@@ -59,7 +60,8 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('/masukan/{feedback}/balas', [FeedbackController::class, 'reply'])->name('masukan.reply');
 
     Route::get('/iuran', [DueController::class, 'index'])->name('iuran.index');
-    Route::get('/tagihan', BillListController::class)->name('tagihan.index');
-    Route::post('/iuran', [DueController::class, 'store'])->name('iuran.store');
+    Route::get('/iuran/{due}/ubah', [DueController::class, 'edit'])->name('iuran.edit');
+    Route::put('/iuran/{due}', [DueController::class, 'update'])->name('iuran.update');
     Route::delete('/iuran/{due}', [DueController::class, 'destroy'])->name('iuran.destroy');
+    Route::get('/tagihan', BillListController::class)->name('tagihan.index');
 });

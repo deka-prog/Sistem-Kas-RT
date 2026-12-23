@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 
 use App\Models\CashTransaction;
-use App\Models\ExpenseBudget;
 use App\Models\Resident;
 use App\Support\SpreadsheetXml;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,25 +40,14 @@ class ExpenseController extends Controller
             ->whereBetween('transaction_date', [$monthStart, $monthEnd])
             ->selectRaw('category, SUM(amount) as total')->groupBy('category')
             ->pluck('total', 'category')->map(fn ($value) => (int) $value);
-        $byCategory = (clone $query)->selectRaw('category, SUM(amount) as total')
-            ->groupBy('category')->orderByDesc('total')->pluck('total', 'category')
-            ->map(fn ($value) => (int) $value);
-        $budgets = ExpenseBudget::query()->orderBy('category')->get()->map(fn (ExpenseBudget $budget) => [
-            'category' => $budget->category,
-            'limit' => $budget->monthly_limit,
-            'spent' => (int) ($monthSpent[$budget->category] ?? 0),
-        ]);
 
         return view('admin.pengeluaran.index', [
-            'expenses' => (clone $query)->with(['resident', 'creator'])
-                ->orderByDesc('transaction_date')->orderByDesc('id')->paginate(15)->withQueryString(),
+            'expenses' => (clone $query)->with('creator')
+                ->orderByDesc('transaction_date')->orderByDesc('id')->get(),
             'filters' => $filters,
             'total' => (int) $total,
             'count' => $count,
             'monthTotal' => (int) $monthSpent->sum(),
-            'byCategory' => $byCategory,
-            'categories' => self::CATEGORIES,
-            'budgets' => $budgets,
         ]);
     }
 
@@ -125,7 +113,7 @@ class ExpenseController extends Controller
         ]);
 
         return redirect()->route('pengeluaran.index')
-            ->with('success', 'Pengeluaran berhasil dicatat dan langsung mengurangi saldo kas.'.$this->budgetWarning($expense));
+            ->with('success', 'Pengeluaran berhasil dicatat dan langsung mengurangi saldo kas.');
     }
 
     public function edit(CashTransaction $expense): View
@@ -161,7 +149,7 @@ class ExpenseController extends Controller
         $expense->update($validated + ['updated_by' => $request->user()->id]);
 
         return redirect()->route('pengeluaran.index')
-            ->with('success', 'Pengeluaran berhasil diperbarui.'.$this->budgetWarning($expense));
+            ->with('success', 'Pengeluaran berhasil diperbarui.');
     }
 
     public function destroy(Request $request, CashTransaction $expense): RedirectResponse
@@ -180,13 +168,11 @@ class ExpenseController extends Controller
         $validated = $request->validate([
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
-            'category' => ['nullable', 'string', 'max:100'],
         ]);
 
         return [
             'from' => $validated['from'] ?? null,
             'to' => $validated['to'] ?? null,
-            'category' => $validated['category'] ?? null,
         ];
     }
 
@@ -194,8 +180,7 @@ class ExpenseController extends Controller
     {
         return CashTransaction::query()->where('type', 'expense')
             ->when($filters['from'], fn (Builder $q, string $from) => $q->whereDate('transaction_date', '>=', $from))
-            ->when($filters['to'], fn (Builder $q, string $to) => $q->whereDate('transaction_date', '<=', $to))
-            ->when($filters['category'], fn (Builder $q, string $category) => $q->where('category', $category));
+            ->when($filters['to'], fn (Builder $q, string $to) => $q->whereDate('transaction_date', '<=', $to));
     }
 
     private function validated(Request $request): array
@@ -224,26 +209,4 @@ class ExpenseController extends Controller
         ]);
     }
 
-    private function budgetWarning(CashTransaction $expense): string
-    {
-        $budget = ExpenseBudget::query()->where('category', $expense->category)->first();
-
-        if (! $budget) {
-            return '';
-        }
-
-        $spent = (int) CashTransaction::query()->where('type', 'expense')
-            ->where('category', $expense->category)
-            ->whereBetween('transaction_date', [
-                $expense->transaction_date->copy()->startOfMonth()->toDateString(),
-                $expense->transaction_date->copy()->endOfMonth()->toDateString(),
-            ])->sum('amount');
-
-        if ($spent <= $budget->monthly_limit) {
-            return '';
-        }
-
-        return ' Peringatan: pengeluaran kategori '.$expense->category.' bulan itu (Rp '.number_format($spent, 0, ',', '.')
-            .') melebihi anggaran Rp '.number_format($budget->monthly_limit, 0, ',', '.').'.';
-    }
 }

@@ -34,6 +34,8 @@ class MonthlyReportController extends Controller
 
         return Pdf::loadView('reports.monthly-pdf', [
             'month' => $month,
+            'from' => $month->copy()->startOfMonth(),
+            'to' => $month->copy()->endOfMonth(),
             'opening' => $opening,
             'income' => $income,
             'expense' => $expense,
