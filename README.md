@@ -58,7 +58,7 @@ Aplikasi pencatatan kas RT berbasis Laravel 12 dan PHP 8.2+ dengan halaman publi
 5. Jika **Lunas**, pembayaran menjadi lunas dan dicatat sebagai pemasukan kas.
 6. Jika **Tolak**, pembayaran tetap belum lunas dan warga dapat mengirim ulang.
 
-Untuk Sumbangan/Donasi, nominal tagihan bersifat bebas. Warga memasukkan nominal pilihan mereka dan admin melihat nominal tersebut pada halaman konfirmasi.
+Untuk Sumbangan/Donasi, nominal tagihan bersifat bebas. Untuk pembayaran **Cash**, warga memasukkan nominal pilihan mereka dan admin memeriksa nominal tersebut pada halaman konfirmasi. Untuk pembayaran **Transfer**, warga hanya mengunggah bukti transfer; admin mengetik nominal berdasarkan bukti pada halaman konfirmasi.
 
 ## Kategori dan tipe tagihan
 

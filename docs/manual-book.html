@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang='id'><head><meta charset='utf-8'><title>Manual Book Sistem Kas RT v2.0</title>
+<style>body{font-family:'Times New Roman',serif;max-width:750px;margin:auto;padding:20px;line-height:1.5}h1{text-align:center;page-break-before:always}table{border-collapse:collapse;width:100%}td,th{border:1px solid #333;padding:6px;text-align:left;vertical-align:top}pre{background:#f2f4f6;padding:10px;white-space:pre-wrap}.cover{text-align:center}.ss{border:2px dashed #999;padding:40px;text-align:center;color:#666;margin:10px 0}</style></head><body>
+
+<div class='cover'><h2>MANUAL BOOK<br>SISTEM KAS RT</h2><p><b>Aplikasi Pencatatan Kas, Iuran, Tagihan, dan Transparansi Keuangan Warga Berbasis Web</b></p><p>[Logo Universitas Nusa Mandiri]</p><p><b>Kelompok 7 (12.5A.06)</b></p><p>12240005 â€“ Aditya Ramadhan<br>12240073 â€“ Andika Dwi Kurniawan<br>12240067 â€“ Dirga Arya Agusta</p><p>Versi Dokumen: 2.0<br>Tanggal: 23 Desember 2026</p><p><b>MATA KULIAH WEB PROGRAMMING II<br>PROGRAM STUDI INFORMATIKA<br>FAKULTAS TEKNOLOGI INFORMASI<br>UNIVERSITAS NUSA MANDIRI<br>2026</b></p></div>
+
+<h1>DAFTAR ISI</h1>
+<p>BAB I Pendahuluan<br>BAB II Kebutuhan Sistem<br>BAB III Instalasi dan Deployment<br>BAB IV Panduan Penggunaan<br>BAB V Administrator / Maintenance<br>BAB VI Troubleshooting dan FAQ</p>
+
+<h1>BAB I PENDAHULUAN</h1>
+<h3>1.1 Deskripsi Aplikasi</h3>
+<p>Sistem Kas RT adalah aplikasi web pengelolaan keuangan lingkungan RT berbasis Laravel 12 dan PHP 8.2+. Aplikasi mencakup pencatatan pemasukan dan pengeluaran, tagihan warga, konfirmasi pembayaran, pengumuman, saran/pengaduan, dan laporan keuangan.</p>
+<h3>1.2 Fitur Utama</h3>
+<p><b>Publik:</b></p><ul><li>Pengumuman/agenda terbaru beserta foto.</li><li>Ringkasan kas dan aktivitas bulan berjalan (8 transaksi per halaman) beserta bukti transaksi.</li><li>Ekspor Excel transaksi bulan berjalan, pendaftaran akun, dan login.</li></ul>
+<p><b>Admin:</b></p><ul><li>Dashboard, Transaksi, Pengumuman, Daftar Iuran, Pengeluaran Kas, Konfirmasi Pembayaran.</li><li>Arus Kas, Rekap Tunggakan, Daftar Tagihan.</li><li>Daftar Warga, Persetujuan Akun, Saran &amp; Pengaduan, profil.</li></ul>
+<p><b>Warga:</b></p><ul><li>Dashboard, Arus Kas, Iuran &amp; Pembayaran (Transfer atau Cash).</li><li>Pengumuman RT, Rekap Iuran Tahunan, Kontak &amp; Saran, profil.</li></ul>
+
+<h1>BAB II KEBUTUHAN SISTEM</h1>
+<h3>2.1 Perangkat Keras</h3>
+<table><tr><th>Komponen</th><th>Minimal</th></tr><tr><td>Processor</td><td>Intel Core i3 / AMD Ryzen 3 atau setara</td></tr><tr><td>RAM</td><td>4 GB</td></tr><tr><td>Storage</td><td>256 GB (ruang kosong minimal 1 GB)</td></tr><tr><td>Perangkat</td><td>Laptop/PC; pengguna juga bisa memakai smartphone</td></tr></table>
+<h3>2.2 Perangkat Lunak</h3>
+<table><tr><th>Software</th><th>Keterangan</th></tr><tr><td>Sistem Operasi</td><td>Windows 10/11</td></tr><tr><td>Web Server</td><td>Apache/Nginx (Laragon) atau php artisan serve</td></tr><tr><td>Bahasa</td><td>PHP 8.2+ (pdo_mysql, pdo_sqlite, mbstring, dom, gd)</td></tr><tr><td>Database</td><td>MySQL 8 / MariaDB; SQLite untuk pengujian</td></tr><tr><td>Framework dan library</td><td>Laravel 12, laravel-dompdf, Composer, Vite, Tailwind CSS</td></tr><tr><td>Browser</td><td>Chrome atau Edge terbaru</td></tr></table>
+
+<h1>BAB III INSTALASI DAN DEPLOYMENT</h1>
+<h3>3.1 Lingkungan Lokal</h3>
+<p>Jalankan Laragon (Start All), buat database <b>kas_rt_app</b>, lalu:</p>
+<pre>git clone https://github.com/deka-prog/Sistem-Kas-RT.git C:\laragon\www\project
+cd C:\laragon\www\project
+Copy-Item .env.example .env
+composer install
+npm install
+npm run build</pre>
+<p>Sesuaikan .env (DB_CONNECTION=mysql, DB_DATABASE=kas_rt_app, DB_USERNAME=root), lalu:</p>
+<pre>php artisan key:generate
+php artisan migrate --seed
+php artisan storage:link
+php artisan serve</pre>
+<p>Buka http://127.0.0.1:8000. Akun admin bawaan: admin@kasrt.test / password.</p>
+<h3>3.2 Deployment ke Server</h3>
+<p>Gunakan PHP 8.2+ dan MySQL, arahkan Document Root ke folder public/, set APP_ENV=production, APP_DEBUG=false, APP_URL sesuai domain, serta ganti ADMIN_EMAIL dan ADMIN_PASSWORD sebelum seeder.</p>
+<pre>composer install --no-dev --optimize-autoloader
+npm install
+npm run build
+php artisan migrate --force --seed
+php artisan storage:link
+php artisan optimize</pre>
+<h3>3.3 Repositori</h3>
+<p>Source code dan migrasi database: https://github.com/deka-prog/Sistem-Kas-RT.git. Folder utama: app/, database/, resources/views/, routes/, public/, tests/.</p>
+
+<h1>BAB IV PANDUAN PENGGUNAAN</h1>
+<h3>4.1 Publik dan Autentikasi</h3>
+<p><b>Halaman utama.</b> Menampilkan pengumuman, Total kas, Saldo bulan ini, Penerimaan, Pengeluaran, dan aktivitas kas. Gunakan tombol Sebelumnya/Berikutnya, klik bukti untuk pratinjau, atau klik Ekspor Excel transaksi bulan ini.</p><div class='ss'>Screenshot: Halaman publik</div>
+<p><b>Daftar akun.</b> Klik Daftar, isi data dan kata sandi (minimal 8 karakter), klik Buat akun, lalu tunggu persetujuan admin.</p><div class='ss'>Screenshot: Pendaftaran</div>
+<p><b>Login.</b> Masukkan email atau nama lengkap serta kata sandi, lalu klik Masuk.</p><div class='ss'>Screenshot: Login</div>
+
+<h3>4.2 Panduan Admin</h3>
+<p><b>Dashboard.</b> Menampilkan 4 kartu ringkasan dan aktivitas bulan berjalan beserta bukti. Klik Lihat semua untuk daftar transaksi.</p><div class='ss'>Screenshot: Dashboard admin</div>
+<p><b>Persetujuan Akun.</b> Buka menu Persetujuan Akun, periksa pendaftar, lalu setujui.</p><div class='ss'>Screenshot: Persetujuan Akun</div>
+<p><b>Daftar Warga.</b> Cari berdasarkan nama, email, NIK, atau telepon; filter Aktif/Nonaktif; klik Ubah untuk memperbarui data atau status.</p><div class='ss'>Screenshot: Daftar Warga</div>
+<p><b>Transaksi.</b> Filter Dari tanggal, Sampai tanggal, dan Jenis, lalu klik Terapkan. Tersedia Reset, Ekspor Excel, dan Lihat bukti.</p><div class='ss'>Screenshot: Daftar Transaksi</div>
+<p><b>Buat tagihan.</b></p><ol><li>Di menu Transaksi, klik Buat tagihan.</li><li>Pilih kategori: Iuran bulanan, Kegiatan RT, Sumbangan/Donasi, atau Perbaikan.</li><li>Isi keterangan, tipe iuran, dan jumlah per warga. Kategori selain Iuran bulanan otomatis Sekali bayar. Sumbangan/Donasi bernominal bebas.</li><li>Klik Buat tagihan untuk semua warga (hanya warga aktif).</li></ol><p>Tagihan bulanan jatuh tempo akhir bulan; tagihan sekali bayar 2 hari.</p><div class='ss'>Screenshot: Form Buat Tagihan</div>
+<p><b>Catat pengeluaran.</b> Di menu Transaksi klik Catat pengeluaran, isi kategori, keterangan, jumlah, tanggal, dan bukti/nota opsional (JPG, PNG, PDF, maks. 2 MB).</p><div class='ss'>Screenshot: Form Pengeluaran</div>
+<p><b>Pengeluaran Kas.</b> Lihat total dan riwayat pengeluaran, filter tanggal, pratinjau bukti, Ubah, atau Hapus. Saldo dihitung ulang setelah perubahan.</p><div class='ss'>Screenshot: Pengeluaran Kas</div>
+<p><b>Konfirmasi Pembayaran.</b></p><ol><li>Buka menu Konfirmasi Pembayaran dan klik Konfirmasi.</li><li>Periksa nominal; untuk Transfer klik Lihat bukti transfer.</li><li>Klik Lunas untuk mencatat pemasukan kas, atau Tolak agar warga mengirim ulang.</li></ol><div class='ss'>Screenshot: Konfirmasi Pembayaran</div>
+<p><b>Daftar Iuran.</b> Lihat iuran, klik Ubah atau Hapus. Iuran baru dibuat melalui Transaksi &gt; Buat tagihan.</p><div class='ss'>Screenshot: Daftar Iuran</div>
+<p><b>Daftar Tagihan.</b> Cari warga dan filter Sudah Bayar/Belum Bayar.</p><div class='ss'>Screenshot: Daftar Tagihan</div>
+<p><b>Rekap Tunggakan.</b> Menampilkan tagihan belum lunas per warga.</p><div class='ss'>Screenshot: Rekap Tunggakan</div>
+<p><b>Pengumuman.</b> Tambah atau ubah pengumuman/agenda, isi judul dan isi, tanggal acara untuk agenda, opsi Sematkan, serta foto opsional (JPG/PNG, maks. 2 MB). Foto dapat diganti atau dihapus.</p><div class='ss'>Screenshot: Pengumuman</div>
+<p><b>Saran &amp; Pengaduan.</b> Baca pesan warga, tulis balasan, pilih status, lalu kirim.</p><div class='ss'>Screenshot: Saran dan Pengaduan</div>
+
+<h3>4.3 Panduan Warga dan Fitur Bersama</h3>
+<p><b>Dashboard.</b> Ringkasan kas, pengingat jatuh tempo, pengumuman berfoto, tagihan saya, tren 6 bulan, dan aktivitas kas.</p><div class='ss'>Screenshot: Dashboard warga</div>
+<p><b>Iuran &amp; Pembayaran.</b></p><ol><li>Klik Konfirmasi pembayaran pada tagihan.</li><li>Pilih Transfer: unggah bukti JPG/PNG maks. 2 MB, lalu klik Kirim bukti transfer.</li><li>Atau pilih Cash: isi nominal yang sama persis dengan tagihan (bebas untuk Sumbangan/Donasi), lalu klik Kirim pembayaran Cash.</li><li>Tunggu konfirmasi admin. Tagihan belum lunas sebelum dikonfirmasi.</li><li>Setelah Lunas, klik Unduh invoice PDF.</li></ol><p>Daftar dapat difilter Semua iuran, Belum lunas, Sudah lunas, dan diekspor ke Excel.</p><div class='ss'>Screenshot: Iuran dan Pembayaran</div>
+<p><b>Arus Kas (admin dan warga).</b> Pilih rentang tanggal, tampilkan, Reset, atau cetak laporan.</p><div class='ss'>Screenshot: Arus Kas</div>
+<p><b>Pengumuman RT.</b> Baca pengumuman dan agenda beserta foto.</p><div class='ss'>Screenshot: Pengumuman RT</div>
+<p><b>Rekap Iuran Tahunan.</b> Pilih tahun dan periksa status tiap bulan.</p><div class='ss'>Screenshot: Rekap Tahunan</div>
+<p><b>Kontak &amp; Saran.</b> Isi subjek dan pesan, kirim, lalu pantau balasan.</p><div class='ss'>Screenshot: Kontak dan Saran</div>
+<p><b>Profil.</b> Klik nama di kanan atas atau buka /akun untuk mengubah profil dan kata sandi.</p><div class='ss'>Screenshot: Edit Profil</div>
+
+<h3>4.4 Alur Proses Bisnis</h3>
+<p>Warga daftar â†’ Admin setujui â†’ Admin buat tagihan â†’ Warga kirim bukti transfer atau nominal Cash â†’ Admin konfirmasi â†’ Pemasukan kas tercatat â†’ Laporan, invoice, dan Excel.</p>
+
+<h1>BAB V ADMINISTRATOR / MAINTENANCE</h1>
+<h3>5.1 Backup</h3>
+<p>Ekspor database lewat HeidiSQL/phpMyAdmin atau:</p><pre>mysqldump -u root kas_rt_app &gt; backup_kas_rt.sql</pre><p>Cadangkan juga storage/app/public (foto profil, nota, bukti transfer, foto pengumuman).</p>
+<h3>5.2 Hak Akses</h3>
+<p>role = admin mengelola seluruh data. role = warga dengan account_status = active hanya mengakses fitur warga. Akun pending belum dapat login.</p>
+<p>Reset kata sandi admin lewat php artisan tinker:</p><pre>$user = App\Models\User::where('email', 'admin@kasrt.test')-&gt;firstOrFail();
+$user-&gt;update(['password' =&gt; 'KataSandiBaruYangKuat']);</pre>
+<h3>5.3 Update Sistem</h3>
+<pre>php artisan down
+git pull
+composer install --optimize-autoloader
+npm run build
+php artisan migrate --force
+php artisan optimize:clear
+php artisan up</pre>
+<p>Jalankan php artisan test di lingkungan pengembangan sebelum update.</p>
+
+<h1>BAB VI TROUBLESHOOTING DAN FAQ</h1>
+<table><tr><th>Masalah</th><th>Solusi</th></tr><tr><td>Tidak bisa login</td><td>Periksa kata sandi; gunakan email jika ada nama yang sama; pastikan akun sudah disetujui.</td></tr><tr><td>could not find driver</td><td>Aktifkan pdo_mysql dan jalankan MySQL.</td></tr><tr><td>Kolom database tidak ditemukan setelah update</td><td>Jalankan php artisan migrate.</td></tr><tr><td>Foto atau bukti tidak tampil</td><td>Jalankan php artisan storage:link.</td></tr><tr><td>Nominal pembayaran ditolak</td><td>Isi sama persis dengan sisa tagihan (kecuali Sumbangan/Donasi).</td></tr><tr><td>Pembayaran masih belum lunas</td><td>Tunggu admin mengklik Lunas di Konfirmasi Pembayaran.</td></tr></table>
+<p><b>Bisakah dibuka di smartphone?</b> Ya, tampilan menyesuaikan ukuran layar.</p>
+<p><b>Bagaimana jika pembayaran ditolak?</b> Kirim ulang bukti transfer atau nominal Cash.</p>
+<p><b>Apakah riwayat kas hilang jika warga dinonaktifkan?</b> Tidak. Riwayat tetap tersimpan.</p>
+</body></html>

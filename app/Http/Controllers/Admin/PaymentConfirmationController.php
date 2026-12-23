@@ -121,17 +121,22 @@ class PaymentConfirmationController extends Controller
     public function reject(BillPayment $payment): RedirectResponse
     {
         abort_unless($payment->status === 'pending' && in_array($payment->payment_method, ['cash', 'transfer'], true), 404);
+        $paymentMethod = $payment->payment_method;
 
         if ($payment->proof_path) {
             Storage::disk('public')->delete($payment->proof_path);
         }
-        if ($payment->payment_method === 'cash') {
+        if ($paymentMethod === 'cash') {
             $payment->attempts()->where('status', 'pending')->delete();
         }
 
         $payment->update(['payment_method' => null, 'proof_path' => null]);
 
+        $message = $paymentMethod === 'cash'
+            ? 'Pembayaran Cash ditolak. Warga dapat mengirim pembayaran Cash baru.'
+            : 'Bukti transfer ditolak. Warga dapat mengunggah bukti baru.';
+
         return redirect()->route('konfirmasi-pembayaran.index')
-            ->with('success', 'Bukti transfer ditolak. Warga dapat mengunggah bukti baru.');
+            ->with('success', $message);
     }
 }

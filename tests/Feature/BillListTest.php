@@ -217,4 +217,45 @@ class BillListTest extends TestCase
         $this->assertNull($payment->proof_path);
         $this->assertSame('pending', $payment->status);
     }
+
+    public function test_cash_rejection_has_cash_specific_message(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $resident = Resident::create([
+            'name' => 'Warga Cash Ditolak',
+            'address' => 'Jl. Melati',
+            'status' => 'active',
+        ]);
+        $user = User::factory()->create(['resident_id' => $resident->id]);
+        $bill = ResidentBill::create([
+            'category' => 'Iuran bulanan',
+            'description' => 'Iuran cash ditolak',
+            'amount' => 50000,
+            'due_date' => now()->addDays(2)->toDateString(),
+            'created_by' => $admin->id,
+        ]);
+        $payment = BillPayment::create([
+            'resident_bill_id' => $bill->id,
+            'resident_id' => $resident->id,
+            'user_id' => $user->id,
+            'resident_name' => $resident->name,
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($user)->post(route('pembayaran.cash', $payment), [
+            'amount' => '50.000',
+            'confirmation_id' => 'a8d6bb80-0111-4df2-a6a3-08a8c8926b76',
+        ])->assertRedirect(route('pembayaran.index'));
+
+        $this->actingAs($admin)->post(route('konfirmasi-pembayaran.reject', $payment))
+            ->assertRedirect(route('konfirmasi-pembayaran.index'))
+            ->assertSessionHas(
+                'success',
+                'Pembayaran Cash ditolak. Warga dapat mengirim pembayaran Cash baru.',
+            );
+
+        $payment->refresh();
+        $this->assertNull($payment->payment_method);
+        $this->assertDatabaseCount('bill_payment_attempts', 0);
+    }
 }
